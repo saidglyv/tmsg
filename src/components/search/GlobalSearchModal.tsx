@@ -1,11 +1,13 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Calendar, CheckCircle2, Circle, Folder, Search } from 'lucide-react'
+import { Button } from '@/components/ui/button'
 import {
   Dialog,
   DialogContent,
   DialogDescription,
   DialogTitle,
 } from '@/components/ui/dialog'
+import { EmptyState } from '@/components/ui/empty-state'
 import { useTranslation } from '@/i18n/useTranslation'
 import { PRIORITY_META, PROJECT_ICONS } from '@/lib/constants'
 import { formatHumanDate } from '@/lib/date-utils'
@@ -147,9 +149,24 @@ export function GlobalSearchModal() {
 
         <div className="max-h-[380px] overflow-y-auto p-2">
           {results.length === 0 ? (
-            <div className="py-10 text-center text-xs text-muted-foreground">
-              {t.search.noResults} «{query}»
-            </div>
+            <EmptyState
+              variant="search"
+              compact
+              title={`${t.search.noResults} «${query}»`}
+              actions={
+                query.trim() ? (
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    onClick={() => setQuery('')}
+                    className="h-7 text-xs"
+                  >
+                    {t.search.clearSearchAction}
+                  </Button>
+                ) : undefined
+              }
+            />
           ) : (
             <div className="space-y-0.5">
               {results.map((item, idx) => {

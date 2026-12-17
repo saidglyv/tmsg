@@ -18,6 +18,7 @@ import {
   Timer,
   Trash2,
 } from 'lucide-react'
+import { BrandLogo } from '@/components/ui/brand-logo'
 import { Button } from '@/components/ui/button'
 import {
   Dialog,
@@ -156,28 +157,28 @@ export function Sidebar({ className, onNavigate }: SidebarProps) {
       id: 'inbox',
       label: t.nav.inbox,
       icon: Inbox,
-      colorClass: 'text-sky-400',
+      colorClass: 'text-sky-600 dark:text-sky-400',
       count: counts.inbox,
     },
     {
       id: 'today',
       label: t.nav.today,
       icon: Sun,
-      colorClass: 'text-amber-400',
+      colorClass: 'text-amber-600 dark:text-amber-400',
       count: counts.today,
     },
     {
       id: 'next7',
       label: t.nav.next7,
       icon: CalendarDays,
-      colorClass: 'text-indigo-400',
+      colorClass: 'text-indigo-600 dark:text-indigo-400',
       count: counts.next7,
     },
     {
       id: 'completed',
       label: t.nav.completed,
       icon: CheckCircle2,
-      colorClass: 'text-emerald-400',
+      colorClass: 'text-emerald-600 dark:text-emerald-400',
       count: counts.completed,
     },
   ]
@@ -222,17 +223,14 @@ export function Sidebar({ className, onNavigate }: SidebarProps) {
         className
       )}
     >
-      {/* Top Brand, Theme & Settings */}
-      <div className="flex items-center justify-between px-3.5 pt-3.5 pb-2">
+      <div className="flex h-[52px] shrink-0 items-center justify-between border-b border-sidebar-border/70 px-3.5">
         <button
           type="button"
           onClick={() => handleSelectSection('tasks')}
-          className="flex items-center gap-2 text-left"
+          className="flex items-center gap-2.5 text-left"
         >
-          <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-primary text-xs font-bold text-primary-foreground shadow-sm">
-            t
-          </div>
-          <span className="text-sm font-bold tracking-tight text-foreground">
+          <BrandLogo size="sm" />
+          <span className="text-sm font-semibold tracking-tight text-foreground">
             tmsg
           </span>
         </button>

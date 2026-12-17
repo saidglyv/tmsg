@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Loader2 } from 'lucide-react'
 import { AnalyticsView } from '@/components/analytics/AnalyticsView'
 import { AuthScreen } from '@/components/auth/AuthScreen'
 import { CalendarView } from '@/components/calendar/CalendarView'
 import { HabitsView } from '@/components/habits/HabitsView'
+import { AppSplashScreen } from '@/components/layout/AppSplashScreen'
 import { MobileBottomNav } from '@/components/layout/MobileBottomNav'
 import { Sidebar } from '@/components/layout/Sidebar'
 import { EisenhowerView } from '@/components/matrix/EisenhowerView'
@@ -365,14 +365,7 @@ export function App() {
   )
 
   if (!authInitialized) {
-    return (
-      <div className="flex h-dvh w-full items-center justify-center bg-background text-muted-foreground">
-        <div className="flex items-center gap-2.5 text-sm">
-          <Loader2 className="h-4 w-4 animate-spin text-primary" />
-          <span>{t.common.loading}</span>
-        </div>
-      </div>
-    )
+    return <AppSplashScreen label={t.common.loading} />
   }
 
   if (showAuthModal) {

@@ -108,6 +108,8 @@ export const ru: Translations = {
     statusDone: 'Готово',
     emptyListTitle: 'Список пуст',
     emptyListHint: 'Нажмите N и введите задачу с датой, например «Сдать отчёт завтра в 18:00 #работа !1».',
+    addTaskAction: 'Добавить задачу',
+    loadSamplesAction: 'Загрузить демо-примеры',
     emptyCompletedTitle: 'Выполненных задач пока нет',
     emptyCompletedHint: 'Отмечайте задачи галочкой, и они появятся здесь.',
     completedSection: 'Выполненные',
@@ -281,6 +283,7 @@ export const ru: Translations = {
   search: {
     placeholder: 'Поиск задач, тегов, описаний и проектов...',
     noResults: 'Ничего не найдено по запросу',
+    clearSearchAction: 'Сбросить поиск',
     projectBadge: 'Проект',
     footerNav: '↑↓ навигация · Enter открыть',
     resultsCount: 'рез.',

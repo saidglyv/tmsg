@@ -378,8 +378,7 @@ export function EisenhowerView() {
       onDragCancel={() => setDraggingId(null)}
     >
       <section className="flex h-full min-w-0 flex-1 flex-col bg-background">
-        {/* Header */}
-        <header className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-border/70 px-4 py-3 sm:px-5">
+        <header className="flex min-h-[52px] shrink-0 flex-wrap items-center justify-between gap-2 border-b border-border/80 px-4 py-2 sm:px-5">
           <div className="flex items-center gap-2.5">
             <Button
               variant="ghost"
@@ -390,12 +389,12 @@ export function EisenhowerView() {
             >
               <Menu className="h-5 w-5" />
             </Button>
-            <LayoutGrid className="h-5 w-5 text-primary" />
+            <LayoutGrid className="h-4.5 w-4.5 text-primary" />
             <div>
-              <h1 className="text-base font-semibold tracking-tight text-foreground sm:text-lg">
+              <h1 className="text-[15px] font-semibold tracking-tight text-foreground sm:text-base">
                 {t.matrix.title}
               </h1>
-              <p className="hidden text-xs text-muted-foreground sm:block">
+              <p className="hidden text-[11px] text-muted-foreground sm:block">
                 {t.matrix.subtitle}
               </p>
             </div>

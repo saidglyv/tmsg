@@ -108,6 +108,8 @@ export const de: Translations = {
     statusDone: 'Erledigt',
     emptyListTitle: 'Keine offenen Aufgaben',
     emptyListHint: 'Drücken Sie N und tippen Sie z. B. „morgen um 18:00 #arbeit !1“.',
+    addTaskAction: 'Aufgabe hinzufügen',
+    loadSamplesAction: 'Beispiele laden',
     emptyCompletedTitle: 'Noch keine erledigten Aufgaben',
     emptyCompletedHint: 'Abgehakte Aufgaben erscheinen automatisch hier.',
     completedSection: 'Erledigt',
@@ -281,6 +283,7 @@ export const de: Translations = {
   search: {
     placeholder: 'Aufgaben, Tags, Notizen und Projekte durchsuchen...',
     noResults: 'Keine Treffer für',
+    clearSearchAction: 'Suche zurücksetzen',
     projectBadge: 'Projekt',
     footerNav: '↑↓ Auswahl · Enter öffnen',
     resultsCount: 'Treffer',

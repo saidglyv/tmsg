@@ -92,12 +92,13 @@ interface TaskStoreState {
   ) => void
   deleteProject: (id: string) => void
 
-  // Actions — Backup Import
+  // Actions — Backup Import & Demo Seed
   importProjectsAndTasks: (
     projects: Project[],
     tasks: Task[],
     mode: 'merge' | 'replace'
   ) => void
+  loadSampleTasks: () => void
 
   // Actions — Remote Sync (bypass local sync queue)
   applyRemoteProjects: (projects: Project[]) => void
@@ -130,9 +131,9 @@ function createInitialData(): { projects: Project[]; tasks: Task[] } {
   const projects: Project[] = [
     {
       id: workProjectId,
-      name: isRu ? 'Работа' : 'Work',
+      name: isRu ? 'Инженерия' : 'Engineering',
       color: '#5e7bff',
-      icon: 'briefcase',
+      icon: 'code',
       order: 0,
       created_at: nowIso,
       updated_at: nowIso,
@@ -140,7 +141,7 @@ function createInitialData(): { projects: Project[]; tasks: Task[] } {
     {
       id: personalProjectId,
       name: isRu ? 'Личное' : 'Personal',
-      color: '#10b981',
+      color: '#1f9d73',
       icon: 'home',
       order: 1,
       created_at: nowIso,
@@ -150,43 +151,32 @@ function createInitialData(): { projects: Project[]; tasks: Task[] } {
 
   const tasks: Task[] = [
     {
-      id: 'task-welcome-1',
-      project_id: null,
+      id: 'task-sample-1',
+      project_id: workProjectId,
       title: isRu
-        ? 'Попробовать умный быстрый ввод задач в tmsg'
-        : 'Try smart natural-language Quick Add in tmsg',
+        ? 'Настроить обратный прокси Nginx и заголовки TLS'
+        : 'Configure Nginx reverse proxy and TLS headers',
       description_md: isRu
-        ? 'Нажмите **N** и напишите, например:\n\n- `Сдать отчёт завтра в 18:00 #работа !1`\n- `Submit report tomorrow at 18:00 #work !1`\n\nВсе изменения мгновенно сохраняются в **IndexedDB** и синхронизируются через **Supabase**.'
-        : 'Press **N** and type naturally:\n\n- `Submit report tomorrow at 18:00 #work !1`\n- `Design review mon 10:30 #product !2`\n\nChanges persist locally in **IndexedDB** and sync seamlessly via **Supabase**.',
+        ? 'Проверить `proxy_set_header`, таймауты WebSocket и редирект HTTP -> HTTPS на staging-узле.'
+        : 'Verify `proxy_set_header`, WebSocket upgrade timeouts, and HTTP -> HTTPS redirect on staging.',
       due_date: today,
-      due_time: '18:00',
-      duration_min: 25,
+      due_time: '16:00',
+      duration_min: 45,
       priority: 3,
       status: 'in_progress',
-      tags: isRu ? ['старт', 'tmsg'] : ['onboarding', 'tmsg'],
+      tags: ['infra', 'nginx'],
       is_completed: false,
       completed_at: null,
       recurrence: null,
       subtasks: [
         {
           id: 'sub-1',
-          title: isRu
-            ? 'Создать задачу с датой, тегом и приоритетом !1'
-            : 'Capture a task with date, #project, and !1 priority',
+          title: isRu ? 'Обновить конфиг upstream' : 'Update upstream block configuration',
           is_completed: true,
         },
         {
           id: 'sub-2',
-          title: isRu
-            ? 'Переключить вид Список / Канбан и открыть Матрицу Эйзенхауэра'
-            : 'Switch between List / Kanban and explore the Eisenhower Matrix',
-          is_completed: false,
-        },
-        {
-          id: 'sub-3',
-          title: isRu
-            ? 'Открыть Центр настроек (Ctrl+,) и выбрать тему или язык'
-            : 'Open Settings Center (Ctrl+,) to customize theme & language',
+          title: isRu ? 'Проверить `nginx -t` и перезагрузить воркеры' : 'Validate `nginx -t` and reload workers',
           is_completed: false,
         },
       ],
@@ -197,33 +187,24 @@ function createInitialData(): { projects: Project[]; tasks: Task[] } {
       updated_at: nowIso,
     },
     {
-      id: 'task-welcome-2',
+      id: 'task-sample-2',
       project_id: workProjectId,
-      title: isRu ? 'Подготовить план релиза v1.0' : 'Prepare v1.0 release roadmap',
+      title: isRu
+        ? 'Ревью PR #42 — обработка очереди офлайн-синхронизации'
+        : 'Review PR #42 — offline sync queue retry handling',
       description_md: isRu
-        ? '### Ключевые пункты\n- Проверить приоритеты спринта\n- Оценить задачи по длительности\n- Согласовать финальную сборку'
-        : '### Key milestones\n- Review backlog priorities\n- Estimate deep work blocks\n- Finalize release checklist',
+        ? '- Проверить идемпотентность `upsert`\n- Убедиться в отсутствии гонок при восстановлении сети'
+        : '- Verify `upsert` idempotency\n- Check reconnect race conditions under flaky network',
       due_date: today,
-      due_time: '14:00',
-      duration_min: 45,
+      due_time: '18:00',
+      duration_min: 30,
       priority: 2,
       status: 'todo',
-      tags: isRu ? ['релиз'] : ['roadmap'],
+      tags: ['review'],
       is_completed: false,
       completed_at: null,
-      recurrence: 'weekly',
-      subtasks: [
-        {
-          id: 'sub-4',
-          title: isRu ? 'Собрать статусы по задачам' : 'Review active deliverables',
-          is_completed: true,
-        },
-        {
-          id: 'sub-5',
-          title: isRu ? 'Обновить документацию' : 'Update architecture docs',
-          is_completed: false,
-        },
-      ],
+      recurrence: null,
+      subtasks: [],
       focused_minutes: 0,
       pomodoro_sessions: 0,
       order: 1,
@@ -231,19 +212,23 @@ function createInitialData(): { projects: Project[]; tasks: Task[] } {
       updated_at: nowIso,
     },
     {
-      id: 'task-welcome-3',
-      project_id: personalProjectId,
-      title: isRu ? 'Вечерняя тренировка' : 'Evening workout session',
-      description_md: isRu ? 'Силовая + 15 минут кардио.' : 'Strength training + 15m cardio.',
-      due_date: tomorrow,
-      due_time: '19:30',
-      duration_min: 60,
-      priority: 1,
+      id: 'task-sample-3',
+      project_id: null,
+      title: isRu
+        ? 'Подготовить bash-скрипт резервного копирования PostgreSQL'
+        : 'Prepare Linux backup script for PostgreSQL dumps',
+      description_md: isRu
+        ? 'Ротация архивов за 14 дней через `pg_dump` и проверка контрольных сумм.'
+        : '14-day retention window with `pg_dump` compression and SHA-256 verification.',
+      due_date: today,
+      due_time: null,
+      duration_min: 45,
+      priority: 2,
       status: 'todo',
-      tags: isRu ? ['спорт'] : ['fitness'],
+      tags: ['linux', 'ops'],
       is_completed: false,
       completed_at: null,
-      recurrence: null,
+      recurrence: 'weekly',
       subtasks: [],
       focused_minutes: 0,
       pomodoro_sessions: 0,
@@ -252,16 +237,16 @@ function createInitialData(): { projects: Project[]; tasks: Task[] } {
       updated_at: nowIso,
     },
     {
-      id: 'task-welcome-4',
+      id: 'task-sample-4',
       project_id: personalProjectId,
-      title: isRu ? 'Заказать кофе в зёрнах' : 'Restock specialty coffee beans',
-      description_md: '',
-      due_date: in3Days,
-      due_time: null,
-      duration_min: 15,
-      priority: 0,
+      title: isRu ? 'Тренировка в зале' : 'Gym workout',
+      description_md: isRu ? 'Базовая силовая + 15 минут заминки.' : 'Compound lifts + 15m mobility.',
+      due_date: tomorrow,
+      due_time: '19:30',
+      duration_min: 60,
+      priority: 1,
       status: 'todo',
-      tags: isRu ? ['дом'] : ['home'],
+      tags: ['health'],
       is_completed: false,
       completed_at: null,
       recurrence: null,
@@ -269,6 +254,27 @@ function createInitialData(): { projects: Project[]; tasks: Task[] } {
       focused_minutes: 0,
       pomodoro_sessions: 0,
       order: 3,
+      created_at: nowIso,
+      updated_at: nowIso,
+    },
+    {
+      id: 'task-sample-5',
+      project_id: personalProjectId,
+      title: isRu ? 'Продлить домен и проверить DNS-записи' : 'Renew domain and audit DNS records',
+      description_md: '',
+      due_date: in3Days,
+      due_time: null,
+      duration_min: 15,
+      priority: 0,
+      status: 'todo',
+      tags: ['admin'],
+      is_completed: false,
+      completed_at: null,
+      recurrence: null,
+      subtasks: [],
+      focused_minutes: 0,
+      pomodoro_sessions: 0,
+      order: 4,
       created_at: nowIso,
       updated_at: nowIso,
     },
@@ -785,6 +791,11 @@ export const useTaskStore = create<TaskStoreState>()(
           projects: Array.from(projMap.values()).sort((a, b) => a.order - b.order),
           tasks: Array.from(taskMap.values()).sort((a, b) => a.order - b.order),
         })
+      },
+
+      loadSampleTasks: () => {
+        const sample = createInitialData()
+        get().importProjectsAndTasks(sample.projects, sample.tasks, 'merge')
       },
 
       // Remote Sync actions (never enqueue back)

@@ -108,6 +108,8 @@ export const es: Translations = {
     statusDone: 'Hecho',
     emptyListTitle: 'Todo al día',
     emptyListHint: 'Pulsa N y escribe una tarea con fecha, p. ej. «mañana a las 18:00 #trabajo !1».',
+    addTaskAction: 'Añadir tarea',
+    loadSamplesAction: 'Cargar ejemplos',
     emptyCompletedTitle: 'Aún no hay tareas completadas',
     emptyCompletedHint: 'Marca tareas como hechas y aparecerán aquí.',
     completedSection: 'Completadas',
@@ -281,6 +283,7 @@ export const es: Translations = {
   search: {
     placeholder: 'Buscar tareas, etiquetas, notas y proyectos...',
     noResults: 'Sin resultados para',
+    clearSearchAction: 'Limpiar búsqueda',
     projectBadge: 'Proyecto',
     footerNav: '↑↓ navegar · Intro abrir',
     resultsCount: 'resultados',

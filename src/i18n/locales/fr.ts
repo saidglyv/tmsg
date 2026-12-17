@@ -108,6 +108,8 @@ export const fr: Translations = {
     statusDone: 'Terminé',
     emptyListTitle: 'Aucune tâche',
     emptyListHint: 'Appuyez sur N et saisissez une tâche avec date, ex. « demain à 18:00 #travail !1 ».',
+    addTaskAction: 'Ajouter une tâche',
+    loadSamplesAction: 'Charger des exemples',
     emptyCompletedTitle: 'Aucune tâche terminée',
     emptyCompletedHint: 'Cochez vos tâches pour les retrouver ici.',
     completedSection: 'Terminées',
@@ -281,6 +283,7 @@ export const fr: Translations = {
   search: {
     placeholder: 'Rechercher des tâches, étiquettes, notes et projets...',
     noResults: 'Aucun résultat pour',
+    clearSearchAction: 'Effacer la recherche',
     projectBadge: 'Projet',
     footerNav: '↑↓ naviguer · Entrée ouvrir',
     resultsCount: 'résultats',

@@ -108,6 +108,8 @@ export const tr: Translations = {
     statusDone: 'Tamamlandı',
     emptyListTitle: 'Liste boş',
     emptyListHint: 'N tuşuna basın ve doğal tarihli bir görev yazın: "yarın saat 18:00 #iş !1".',
+    addTaskAction: 'Görev ekle',
+    loadSamplesAction: 'Örnek görevleri yükle',
     emptyCompletedTitle: 'Henüz tamamlanan görev yok',
     emptyCompletedHint: 'Tamamladığınız görevler burada listelenir.',
     completedSection: 'Tamamlananlar',
@@ -281,6 +283,7 @@ export const tr: Translations = {
   search: {
     placeholder: 'Görevlerde, etiketlerde, notlarda ve projelerde ara...',
     noResults: 'Sonuç bulunamadı:',
+    clearSearchAction: 'Aramayı temizle',
     projectBadge: 'Proje',
     footerNav: '↑↓ gezin · Enter aç',
     resultsCount: 'sonuç',

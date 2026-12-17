@@ -20,6 +20,7 @@ import {
   X,
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { EmptyState } from '@/components/ui/empty-state'
 import {
   Dialog,
   DialogContent,
@@ -108,15 +109,15 @@ export function TaskDetailPanel({ task, onClose, className }: TaskDetailPanelPro
     return (
       <aside
         className={cn(
-          'flex h-full flex-col items-center justify-center bg-card/50 p-6 text-center text-muted-foreground',
+          'flex h-full flex-col items-center justify-center bg-card/45 p-6',
           className
         )}
       >
-        <div className="mb-3 flex h-12 w-12 items-center justify-center rounded-2xl bg-muted/80">
-          <ListChecks className="h-5 w-5 opacity-60" />
-        </div>
-        <p className="text-sm font-medium text-foreground/80">{t.tasks.noTaskSelected}</p>
-        <p className="mt-1 max-w-[220px] text-xs">{t.tasks.noTaskSelectedHint}</p>
+        <EmptyState
+          variant="detail"
+          title={t.tasks.noTaskSelected}
+          description={t.tasks.noTaskSelectedHint}
+        />
       </aside>
     )
   }
@@ -175,8 +176,7 @@ export function TaskDetailPanel({ task, onClose, className }: TaskDetailPanelPro
 
   return (
     <aside className={cn('flex h-full flex-col bg-card text-card-foreground', className)}>
-      {/* Top Action Bar */}
-      <div className="flex shrink-0 items-center justify-between gap-2 border-b border-border px-4 py-2.5">
+      <div className="flex h-[52px] shrink-0 items-center justify-between gap-2 border-b border-border/80 px-4">
         <div className="flex items-center gap-2">
           <button
             type="button"

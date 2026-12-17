@@ -108,6 +108,8 @@ export const az: Translations = {
     statusDone: 'Hazır',
     emptyListTitle: 'Siyahı boşdur',
     emptyListHint: 'N düyməsini sıxın və tarixlə tapşırıq yazın, məsələn «sabah saat 18:00 #iş !1».',
+    addTaskAction: 'Tapşırıq əlavə et',
+    loadSamplesAction: 'Nümunələri yüklə',
     emptyCompletedTitle: 'Tamamlanmış tapşırıq yoxdur',
     emptyCompletedHint: 'Tapşırıqları işarələdikcə burada görünəcək.',
     completedSection: 'Tamamlanmış',
@@ -281,6 +283,7 @@ export const az: Translations = {
   search: {
     placeholder: 'Tapşırıq, teq, qeyd və layihələrdə axtar...',
     noResults: 'Sorğu üzrə nəticə tapılmadı:',
+    clearSearchAction: 'Axtarışı təmizlə',
     projectBadge: 'Layihə',
     footerNav: '↑↓ hərəkət · Enter aç',
     resultsCount: 'nəticə',

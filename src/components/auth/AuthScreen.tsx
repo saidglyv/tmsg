@@ -14,6 +14,7 @@ import {
   Moon,
   Sun,
 } from 'lucide-react'
+import { BrandLogo } from '@/components/ui/brand-logo'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import {
@@ -161,14 +162,10 @@ export function AuthScreen({ onCancel }: AuthScreenProps) {
         </div>
       </div>
 
-      {/* Auth Card */}
-      <div className="relative z-10 w-full max-w-[400px] rounded-2xl border border-border bg-card p-6 shadow-xl sm:p-7">
-        {/* Brand Header */}
+      <div className="relative z-10 w-full max-w-[400px] rounded-2xl border border-border bg-card p-6 shadow-lg sm:p-7">
         <div className="mb-6 flex flex-col items-center text-center">
-          <div className="mb-3 flex h-11 w-11 items-center justify-center rounded-xl bg-primary text-lg font-bold text-primary-foreground shadow-sm">
-            t
-          </div>
-          <h1 className="text-lg font-bold tracking-tight text-foreground">
+          <BrandLogo size="md" className="mb-3" />
+          <h1 className="text-lg font-semibold tracking-tight text-foreground">
             tmsg
           </h1>
           <p className="mt-1 text-xs leading-relaxed text-muted-foreground">

@@ -36,14 +36,14 @@ import type {
 } from '@/types'
 
 export const PROJECT_COLORS: ReadonlyArray<string> = [
-  '#5e7bff', // Indigo
-  '#ef5350', // Red
-  '#f59e0b', // Amber
-  '#10b981', // Emerald
-  '#06b6d4', // Cyan
-  '#8b5cf6', // Violet
-  '#ec4899', // Pink
-  '#64748b', // Slate
+  '#5e7bff',
+  '#e05252',
+  '#d98b1e',
+  '#1f9d73',
+  '#1a9bb5',
+  '#7c63e6',
+  '#c9568c',
+  '#64748b',
 ]
 
 export const PROJECT_ICONS: Record<ProjectIconName, LucideIcon> = {
@@ -99,32 +99,32 @@ export const PRIORITY_META: Record<Priority, PriorityMeta> = {
     shortLabel: 'P4',
     colorClass: 'text-muted-foreground',
     borderClass: 'border-muted-foreground/45 hover:border-foreground/70',
-    bgClass: 'bg-muted-foreground/10 text-muted-foreground',
+    bgClass: 'bg-muted text-muted-foreground',
     dotColor: '#64748b',
   },
   1: {
     value: 1,
     shortLabel: 'P3',
-    colorClass: 'text-blue-400',
-    borderClass: 'border-blue-400 hover:bg-blue-400/15',
-    bgClass: 'bg-blue-500/15 text-blue-400',
-    dotColor: '#60a5fa',
+    colorClass: 'text-sky-600 dark:text-sky-400',
+    borderClass: 'border-sky-500/75 hover:bg-sky-500/12',
+    bgClass: 'bg-sky-500/12 text-sky-700 dark:text-sky-300',
+    dotColor: '#3898ec',
   },
   2: {
     value: 2,
     shortLabel: 'P2',
-    colorClass: 'text-amber-400',
-    borderClass: 'border-amber-400 hover:bg-amber-400/15',
-    bgClass: 'bg-amber-500/15 text-amber-400',
-    dotColor: '#fbbf24',
+    colorClass: 'text-amber-600 dark:text-amber-400',
+    borderClass: 'border-amber-500/80 hover:bg-amber-500/12',
+    bgClass: 'bg-amber-500/12 text-amber-700 dark:text-amber-300',
+    dotColor: '#e09a2b',
   },
   3: {
     value: 3,
     shortLabel: 'P1',
-    colorClass: 'text-rose-500',
-    borderClass: 'border-rose-500 hover:bg-rose-500/15',
-    bgClass: 'bg-rose-500/15 text-rose-500',
-    dotColor: '#f43f5e',
+    colorClass: 'text-rose-600 dark:text-rose-400',
+    borderClass: 'border-rose-500/80 hover:bg-rose-500/12',
+    bgClass: 'bg-rose-500/12 text-rose-700 dark:text-rose-300',
+    dotColor: '#e05260',
   },
 }
 

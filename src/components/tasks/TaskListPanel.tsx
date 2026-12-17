@@ -22,11 +22,13 @@ import {
   Kanban,
   List,
   Menu,
+  Plus,
   Search,
-  Sparkles,
   Sun,
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { EmptyState } from '@/components/ui/empty-state'
+import { KanbanSkeleton, TaskListSkeleton } from '@/components/ui/skeleton'
 import { KanbanBoard } from '@/components/tasks/KanbanBoard'
 import { QuickAddTask } from '@/components/tasks/QuickAddTask'
 import { TaskItem } from '@/components/tasks/TaskItem'
@@ -35,6 +37,7 @@ import { PROJECT_ICONS } from '@/lib/constants'
 import { addDaysISO, getTodayISO } from '@/lib/date-utils'
 import { cn } from '@/lib/utils'
 import { useSettingsStore } from '@/stores/useSettingsStore'
+import { useSyncStore } from '@/stores/useSyncStore'
 import { useTaskStore } from '@/stores/useTaskStore'
 import type { Project, Task } from '@/types'
 
@@ -53,10 +56,17 @@ export function TaskListPanel({ quickAddRef }: TaskListPanelProps) {
   const selectTask = useTaskStore((s) => s.selectTask)
   const toggleTaskComplete = useTaskStore((s) => s.toggleTaskComplete)
   const reorderTasks = useTaskStore((s) => s.reorderTasks)
+  const loadSampleTasks = useTaskStore((s) => s.loadSampleTasks)
+  const hasHydrated = useTaskStore((s) => s.hasHydrated)
   const setSidebarOpen = useTaskStore((s) => s.setSidebarOpen)
   const setSearchOpen = useTaskStore((s) => s.setSearchOpen)
 
+  const syncStatus = useSyncStore((s) => s.status)
+  const lastSyncedAt = useSyncStore((s) => s.lastSyncedAt)
   const completedTasksDisplay = useSettingsStore((s) => s.cloud.completedTasksDisplay)
+
+  const isInitialLoading =
+    !hasHydrated || (syncStatus === 'syncing' && lastSyncedAt === null && tasks.length === 0)
 
   const [showCompletedInList, setShowCompletedInList] = useState(false)
 
@@ -182,8 +192,7 @@ export function TaskListPanel({ quickAddRef }: TaskListPanelProps) {
 
   return (
     <section className="flex h-full min-w-0 flex-1 flex-col bg-background">
-      {/* Header */}
-      <header className="flex shrink-0 items-center justify-between gap-2 border-b border-border/70 px-4 py-3 sm:px-5">
+      <header className="flex h-[52px] shrink-0 items-center justify-between gap-2 border-b border-border/80 px-4 sm:px-5">
         <div className="flex min-w-0 items-center gap-2.5">
           <Button
             variant="ghost"
@@ -194,11 +203,11 @@ export function TaskListPanel({ quickAddRef }: TaskListPanelProps) {
           >
             <Menu className="h-5 w-5" />
           </Button>
-          <HeaderIcon className="h-5 w-5 shrink-0" style={{ color: headerInfo.color }} />
-          <h1 className="truncate text-base font-semibold tracking-tight text-foreground sm:text-lg">
+          <HeaderIcon className="h-4.5 w-4.5 shrink-0" style={{ color: headerInfo.color }} />
+          <h1 className="truncate text-[15px] font-semibold tracking-tight text-foreground sm:text-base">
             {headerInfo.title}
           </h1>
-          <span className="rounded-full bg-muted px-2 py-0.5 text-xs font-medium tabular-nums text-muted-foreground">
+          <span className="rounded-md bg-muted px-1.5 py-0.5 text-[11px] font-medium tabular-nums text-muted-foreground">
             {isCompletedView ? completedTasks.length : activeTasks.length}
           </span>
         </div>
@@ -253,9 +262,14 @@ export function TaskListPanel({ quickAddRef }: TaskListPanelProps) {
         <QuickAddTask inputRef={quickAddRef} />
       </div>
 
-      {/* Main Content: Kanban Board or Task List */}
       <div className="flex-1 overflow-y-auto px-3 pb-6 pt-1 sm:px-4">
-        {!isCompletedView && taskLayoutMode === 'kanban' ? (
+        {isInitialLoading ? (
+          !isCompletedView && taskLayoutMode === 'kanban' ? (
+            <KanbanSkeleton />
+          ) : (
+            <TaskListSkeleton />
+          )
+        ) : !isCompletedView && taskLayoutMode === 'kanban' ? (
           <KanbanBoard
             tasks={scopedTasks}
             projectMap={projectMap}
@@ -263,13 +277,11 @@ export function TaskListPanel({ quickAddRef }: TaskListPanelProps) {
           />
         ) : isCompletedView ? (
           completedTasks.length === 0 ? (
-            <div className="flex flex-col items-center justify-center py-16 text-center text-muted-foreground">
-              <CheckCircle2 className="mb-3 h-10 w-10 opacity-30" />
-              <p className="text-sm font-medium text-foreground/80">
-                {t.tasks.emptyCompletedTitle}
-              </p>
-              <p className="mt-1 text-xs">{t.tasks.emptyCompletedHint}</p>
-            </div>
+            <EmptyState
+              variant="completed"
+              title={t.tasks.emptyCompletedTitle}
+              description={t.tasks.emptyCompletedHint}
+            />
           ) : (
             <div className="density-task-list">
               {completedTasks.map((task) => (
@@ -289,13 +301,35 @@ export function TaskListPanel({ quickAddRef }: TaskListPanelProps) {
         ) : (
           <div className="space-y-4">
             {activeTasks.length === 0 ? (
-              <div className="flex flex-col items-center justify-center py-14 text-center text-muted-foreground">
-                <Sparkles className="mb-3 h-9 w-9 text-primary/40" />
-                <p className="text-sm font-medium text-foreground/85">
-                  {t.tasks.emptyListTitle}
-                </p>
-                <p className="mt-1 max-w-xs text-xs">{t.tasks.emptyListHint}</p>
-              </div>
+              <EmptyState
+                variant="tasks"
+                title={t.tasks.emptyListTitle}
+                description={t.tasks.emptyListHint}
+                actions={
+                  <>
+                    <Button
+                      type="button"
+                      size="sm"
+                      onClick={() => quickAddRef.current?.focus()}
+                      className="h-8 gap-1.5 text-xs"
+                    >
+                      <Plus className="h-3.5 w-3.5" />
+                      {t.tasks.addTaskAction}
+                    </Button>
+                    {tasks.length === 0 && (
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        onClick={loadSampleTasks}
+                        className="h-8 text-xs"
+                      >
+                        {t.tasks.loadSamplesAction}
+                      </Button>
+                    )}
+                  </>
+                }
+              />
             ) : (
               <DndContext
                 sensors={sensors}

@@ -84,25 +84,22 @@ export function applyAppearanceToDocument(settings: CloudSettings): void {
     )
   }
 
-  // Corner radius
   if (settings.borderRadius === 'sharp') {
     root.style.setProperty('--radius', '0.25rem')
   } else if (settings.borderRadius === 'soft') {
-    root.style.setProperty('--radius', '1rem')
+    root.style.setProperty('--radius', '0.875rem')
   } else {
-    root.style.setProperty('--radius', '0.625rem')
+    root.style.setProperty('--radius', '0.5625rem')
   }
 
-  // Reduce motion
   if (settings.reduceMotion) {
     root.dataset.reduceMotion = 'true'
   } else {
     delete root.dataset.reduceMotion
   }
 
-  // Sync mobile status bar meta theme-color
   const themeColorMeta = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]')
   if (themeColorMeta) {
-    themeColorMeta.content = isAmoled ? '#000000' : isDark ? '#121316' : '#fafafa'
+    themeColorMeta.content = isAmoled ? '#000000' : isDark ? '#0f1115' : '#f8f9fb'
   }
 }

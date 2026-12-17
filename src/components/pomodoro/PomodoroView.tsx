@@ -1,7 +1,6 @@
 import { useMemo, useState } from 'react'
 import {
   Check,
-  CheckCircle2,
   Clock,
   Flame,
   Link2,
@@ -18,6 +17,7 @@ import {
   VolumeX,
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { EmptyState } from '@/components/ui/empty-state'
 import {
   Select,
   SelectContent,
@@ -167,8 +167,7 @@ export function PomodoroView() {
 
   return (
     <section className="flex h-full min-w-0 flex-1 flex-col bg-background">
-      {/* Header */}
-      <header className="flex shrink-0 items-center justify-between border-b border-border/70 px-4 py-3 sm:px-5">
+      <header className="flex h-[52px] shrink-0 items-center justify-between border-b border-border/80 px-4 sm:px-5">
         <div className="flex items-center gap-2.5">
           <Button
             variant="ghost"
@@ -179,8 +178,8 @@ export function PomodoroView() {
           >
             <Menu className="h-5 w-5" />
           </Button>
-          <Timer className="h-5 w-5 text-primary" />
-          <h1 className="text-base font-semibold tracking-tight text-foreground sm:text-lg">
+          <Timer className="h-4.5 w-4.5 text-primary" />
+          <h1 className="text-[15px] font-semibold tracking-tight text-foreground sm:text-base">
             {t.pomodoro.title}
           </h1>
         </div>
@@ -579,15 +578,26 @@ export function PomodoroView() {
               </div>
 
               {focusSessions.length === 0 ? (
-                <div className="flex flex-col items-center justify-center py-10 text-center text-muted-foreground">
-                  <CheckCircle2 className="mb-2 h-8 w-8 opacity-30" />
-                  <p className="text-xs font-medium text-foreground/80">
-                    {t.pomodoro.emptyLogTitle}
-                  </p>
-                  <p className="mt-1 max-w-[210px] text-[11px]">
-                    {t.pomodoro.emptyLogHint}
-                  </p>
-                </div>
+                <EmptyState
+                  variant="focus"
+                  compact
+                  title={t.pomodoro.emptyLogTitle}
+                  description={t.pomodoro.emptyLogHint}
+                  actions={
+                    !isRunning ? (
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="secondary"
+                        onClick={toggleTimer}
+                        className="h-7 gap-1.5 text-xs"
+                      >
+                        <Play className="h-3 w-3 text-primary" />
+                        {t.pomodoro.start}
+                      </Button>
+                    ) : undefined
+                  }
+                />
               ) : (
                 <div className="mt-3 max-h-[290px] space-y-1.5 overflow-y-auto pr-1">
                   {focusSessions.slice(0, 25).map((session) => (

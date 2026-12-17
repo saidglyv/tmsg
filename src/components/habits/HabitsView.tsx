@@ -9,10 +9,11 @@ import {
   MoreHorizontal,
   Pencil,
   Plus,
-  Sparkles,
   Trash2,
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { EmptyState } from '@/components/ui/empty-state'
+import { HabitsSkeleton } from '@/components/ui/skeleton'
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -43,6 +44,7 @@ export function HabitsView() {
   const decrementHabitLog = useHabitsStore((s) => s.decrementHabitLog)
   const toggleHabitDate = useHabitsStore((s) => s.toggleHabitDate)
   const deleteHabit = useHabitsStore((s) => s.deleteHabit)
+  const hasHydrated = useHabitsStore((s) => s.hasHydrated)
   const setSidebarOpen = useTaskStore((s) => s.setSidebarOpen)
 
   const [dialogOpen, setDialogOpen] = useState(false)
@@ -94,8 +96,7 @@ export function HabitsView() {
 
   return (
     <section className="flex h-full min-w-0 flex-1 flex-col bg-background">
-      {/* Header */}
-      <header className="flex shrink-0 items-center justify-between border-b border-border/70 px-4 py-3 sm:px-5">
+      <header className="flex h-[52px] shrink-0 items-center justify-between border-b border-border/80 px-4 sm:px-5">
         <div className="flex items-center gap-2.5">
           <Button
             variant="ghost"
@@ -106,11 +107,11 @@ export function HabitsView() {
           >
             <Menu className="h-5 w-5" />
           </Button>
-          <Flame className="h-5 w-5 text-amber-400" />
-          <h1 className="text-base font-semibold tracking-tight text-foreground sm:text-lg">
+          <Flame className="h-4.5 w-4.5 text-amber-500" />
+          <h1 className="text-[15px] font-semibold tracking-tight text-foreground sm:text-base">
             {t.habits.title}
           </h1>
-          <span className="rounded-full bg-muted px-2 py-0.5 text-xs font-medium tabular-nums text-muted-foreground">
+          <span className="rounded-md bg-muted px-1.5 py-0.5 text-[11px] font-medium tabular-nums text-muted-foreground">
             {summary.completedToday}/{sortedHabits.length}
           </span>
         </div>
@@ -157,18 +158,21 @@ export function HabitsView() {
             </div>
           </div>
 
-          {/* Habits List */}
-          {sortedHabits.length === 0 ? (
-            <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-border py-16 text-center text-muted-foreground">
-              <Sparkles className="mb-3 h-9 w-9 text-primary/40" />
-              <p className="text-sm font-medium text-foreground/85">
-                {t.habits.emptyTitle}
-              </p>
-              <p className="mt-1 max-w-xs text-xs">{t.habits.emptyHint}</p>
-              <Button size="sm" onClick={openCreate} className="mt-4 gap-1.5">
-                <Plus className="h-3.5 w-3.5" />
-                {t.habits.createFirstBtn}
-              </Button>
+          {!hasHydrated ? (
+            <HabitsSkeleton />
+          ) : sortedHabits.length === 0 ? (
+            <div className="rounded-2xl border border-border/80 bg-card/50">
+              <EmptyState
+                variant="habits"
+                title={t.habits.emptyTitle}
+                description={t.habits.emptyHint}
+                actions={
+                  <Button size="sm" onClick={openCreate} className="h-8 gap-1.5 text-xs">
+                    <Plus className="h-3.5 w-3.5" />
+                    {t.habits.createFirstBtn}
+                  </Button>
+                }
+              />
             </div>
           ) : (
             <div className="space-y-3">

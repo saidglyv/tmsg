@@ -1,16 +1,9 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" fill="none">
-  <defs>
-    <linearGradient id="bg" x1="0" y1="0" x2="512" y2="512" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#5e7bff" />
-      <stop offset="100%" stop-color="#4357e8" />
-    </linearGradient>
-  </defs>
-  <rect width="512" height="512" rx="116" fill="url(#bg)" />
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" fill="none">
+  <rect width="1024" height="1024" rx="224" fill="#0F1117" />
+  <rect x="12" y="12" width="1000" height="1000" rx="212" stroke="#232836" stroke-width="24" />
   <path
-    d="M152 264L222 334L366 184"
-    stroke="#ffffff"
-    stroke-width="46"
-    stroke-linecap="round"
-    stroke-linejoin="round"
+    fill="#F4F6FB"
+    d="M434 236H478C492.359 236 504 247.641 504 262V364H686C700.359 364 712 375.641 712 390V442C712 456.359 700.359 468 686 468H504V652C504 667.464 516.536 680 532 680H638C652.359 680 664 691.641 664 706V758C664 772.359 652.359 784 638 784H520C458.144 784 408 733.856 408 672V468H338C323.641 468 312 456.359 312 442V390C312 375.641 323.641 364 338 364H408V262C408 247.641 419.641 236 434 236Z"
   />
+  <rect x="564" y="522" width="100" height="100" rx="26" fill="#5E7BFF" />
 </svg>

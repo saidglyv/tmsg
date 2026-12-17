@@ -106,6 +106,8 @@ export interface Translations {
     statusDone: string
     emptyListTitle: string
     emptyListHint: string
+    addTaskAction: string
+    loadSamplesAction: string
     emptyCompletedTitle: string
     emptyCompletedHint: string
     completedSection: string
@@ -279,6 +281,7 @@ export interface Translations {
   search: {
     placeholder: string
     noResults: string
+    clearSearchAction: string
     projectBadge: string
     footerNav: string
     resultsCount: string

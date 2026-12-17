@@ -108,6 +108,8 @@ export const en: Translations = {
     statusDone: 'Done',
     emptyListTitle: 'All clear',
     emptyListHint: 'Press N and type a task with natural dates like "tomorrow at 18:00 #work !1".',
+    addTaskAction: 'Add task',
+    loadSamplesAction: 'Load sample tasks',
     emptyCompletedTitle: 'No completed tasks yet',
     emptyCompletedHint: 'Check off tasks and they will appear here.',
     completedSection: 'Completed',
@@ -281,6 +283,7 @@ export const en: Translations = {
   search: {
     placeholder: 'Search tasks, tags, notes, and projects...',
     noResults: 'No results found for',
+    clearSearchAction: 'Clear search',
     projectBadge: 'Project',
     footerNav: '↑↓ navigate · Enter open',
     resultsCount: 'results',

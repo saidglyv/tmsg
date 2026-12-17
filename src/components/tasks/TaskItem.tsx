@@ -88,11 +88,11 @@ export function TaskItem({
         }
       }}
       className={cn(
-        'density-task-item group relative flex items-start gap-2 rounded-xl border transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring/50',
+        'density-task-item group relative flex items-start gap-2.5 rounded-xl border transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring/50',
         isSelected
-          ? 'border-primary/45 bg-accent/80 shadow-xs'
-          : 'border-transparent bg-card/60 hover:border-border/80 hover:bg-card',
-        isDragging && 'z-20 border-primary/50 bg-card shadow-lg opacity-90'
+          ? 'border-primary/40 bg-accent/75'
+          : 'border-border/55 bg-card/75 hover:border-border hover:bg-card',
+        isDragging && 'z-20 border-primary/50 bg-card shadow-lg opacity-95'
       )}
     >
       {task.priority > 0 && !task.is_completed && (
