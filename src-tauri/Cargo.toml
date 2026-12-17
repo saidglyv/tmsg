@@ -1,0 +1,24 @@
+[package]
+name = "tmsg"
+version = "1.0.0"
+description = "tmsg — Personal Workspace & Task Manager"
+authors = ["saidglyv"]
+edition = "2021"
+
+[lib]
+name = "tmsg_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [] }
+tauri-plugin-notification = "2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+[target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
+tauri = { version = "2", features = ["tray-icon", "image-png"] }
+tauri-plugin-global-shortcut = "2"
+tauri-plugin-autostart = "2"

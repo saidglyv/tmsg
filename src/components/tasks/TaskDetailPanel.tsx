@@ -1,0 +1,751 @@
+import { useMemo, useState } from 'react'
+import ReactMarkdown from 'react-markdown'
+import remarkGfm from 'remark-gfm'
+import {
+  Calendar,
+  Check,
+  CircleDot,
+  Clock,
+  Eye,
+  Flag,
+  FolderOpen,
+  Hash,
+  ListChecks,
+  Pencil,
+  Play,
+  Plus,
+  Repeat,
+  Timer,
+  Trash2,
+  X,
+} from 'lucide-react'
+import { Button } from '@/components/ui/button'
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog'
+import { Input } from '@/components/ui/input'
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select'
+import { Textarea } from '@/components/ui/textarea'
+import { useTranslation } from '@/i18n/useTranslation'
+import {
+  DURATION_PRESET_MINUTES,
+  PRIORITY_META,
+  getPriorityLabel,
+  getRecurrenceOptions,
+} from '@/lib/constants'
+import { addDaysISO, formatDuration, getTodayISO } from '@/lib/date-utils'
+import { cn } from '@/lib/utils'
+import { useFocusStore } from '@/stores/useFocusStore'
+import { useSettingsStore } from '@/stores/useSettingsStore'
+import { useTaskStore } from '@/stores/useTaskStore'
+import type { Priority, Recurrence, Task, TaskStatus } from '@/types'
+
+interface TaskDetailPanelProps {
+  task: Task | null
+  onClose?: () => void
+  className?: string
+}
+
+export function TaskDetailPanel({ task, onClose, className }: TaskDetailPanelProps) {
+  const { t, language, locale } = useTranslation()
+  const projects = useTaskStore((s) => s.projects)
+  const allTasks = useTaskStore((s) => s.tasks)
+  const updateTask = useTaskStore((s) => s.updateTask)
+  const setTaskStatus = useTaskStore((s) => s.setTaskStatus)
+  const deleteTask = useTaskStore((s) => s.deleteTask)
+  const toggleTaskComplete = useTaskStore((s) => s.toggleTaskComplete)
+  const addSubtask = useTaskStore((s) => s.addSubtask)
+  const toggleSubtask = useTaskStore((s) => s.toggleSubtask)
+  const updateSubtask = useTaskStore((s) => s.updateSubtask)
+  const deleteSubtask = useTaskStore((s) => s.deleteSubtask)
+  const addTagToTask = useTaskStore((s) => s.addTagToTask)
+  const removeTagFromTask = useTaskStore((s) => s.removeTagFromTask)
+  const setActiveSection = useTaskStore((s) => s.setActiveSection)
+
+  const setLinkedTaskId = useFocusStore((s) => s.setLinkedTaskId)
+  const startTimer = useFocusStore((s) => s.startTimer)
+
+  const confirmBeforeDelete = useSettingsStore((s) => s.cloud.confirmBeforeDelete)
+  const pomodoroEnabled = useSettingsStore((s) => s.cloud.enabledModules.pomodoro)
+
+  const [mdMode, setMdMode] = useState<'edit' | 'preview'>('preview')
+  const [newSubtask, setNewSubtask] = useState('')
+  const [newTag, setNewTag] = useState('')
+  const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false)
+
+  const recurrenceOptions = useMemo(() => getRecurrenceOptions(t), [t])
+
+  const suggestedTags = useMemo(() => {
+    if (!task) return []
+    const set = new Set<string>()
+    for (const item of allTasks) {
+      for (const tag of item.tags) {
+        if (!task.tags.includes(tag)) {
+          set.add(tag)
+        }
+      }
+    }
+    return Array.from(set).slice(0, 8)
+  }, [allTasks, task])
+
+  const sortedProjects = useMemo(
+    () => [...projects].sort((a, b) => a.order - b.order),
+    [projects]
+  )
+
+  if (!task) {
+    return (
+      <aside
+        className={cn(
+          'flex h-full flex-col items-center justify-center bg-card/50 p-6 text-center text-muted-foreground',
+          className
+        )}
+      >
+        <div className="mb-3 flex h-12 w-12 items-center justify-center rounded-2xl bg-muted/80">
+          <ListChecks className="h-5 w-5 opacity-60" />
+        </div>
+        <p className="text-sm font-medium text-foreground/80">{t.tasks.noTaskSelected}</p>
+        <p className="mt-1 max-w-[220px] text-xs">{t.tasks.noTaskSelectedHint}</p>
+      </aside>
+    )
+  }
+
+  const prio = PRIORITY_META[task.priority]
+  const completedSubtasks = task.subtasks.filter((s) => s.is_completed).length
+  const totalSubtasks = task.subtasks.length
+  const subtaskPercent =
+    totalSubtasks > 0 ? Math.round((completedSubtasks / totalSubtasks) * 100) : 0
+
+  const handleAddSubtask = (e: React.FormEvent) => {
+    e.preventDefault()
+    if (!newSubtask.trim()) return
+    addSubtask(task.id, newSubtask)
+    setNewSubtask('')
+  }
+
+  const handleAddTag = (e: React.FormEvent) => {
+    e.preventDefault()
+    if (!newTag.trim()) return
+    addTagToTask(task.id, newTag)
+    setNewTag('')
+  }
+
+  const handleRequestDelete = () => {
+    if (confirmBeforeDelete) {
+      setConfirmDeleteOpen(true)
+    } else {
+      deleteTask(task.id)
+      onClose?.()
+    }
+  }
+
+  const handleStartFocus = () => {
+    setLinkedTaskId(task.id)
+    if (pomodoroEnabled) {
+      setActiveSection('pomodoro')
+    }
+    startTimer()
+  }
+
+  const formatTimestamp = (iso: string): string => {
+    const date = new Date(iso)
+    if (Number.isNaN(date.getTime())) return ''
+    try {
+      return date.toLocaleString(locale, {
+        day: '2-digit',
+        month: 'short',
+        hour: '2-digit',
+        minute: '2-digit',
+      })
+    } catch {
+      return ''
+    }
+  }
+
+  return (
+    <aside className={cn('flex h-full flex-col bg-card text-card-foreground', className)}>
+      {/* Top Action Bar */}
+      <div className="flex shrink-0 items-center justify-between gap-2 border-b border-border px-4 py-2.5">
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => toggleTaskComplete(task.id)}
+            aria-label={task.title}
+            className={cn(
+              'flex h-5 w-5 items-center justify-center rounded-full border-[1.75px] transition-colors',
+              task.is_completed
+                ? 'border-primary bg-primary text-primary-foreground'
+                : prio.borderClass
+            )}
+          >
+            {task.is_completed && <Check className="h-3 w-3 stroke-[3]" />}
+          </button>
+
+          <Select
+            value={String(task.priority)}
+            onValueChange={(val) =>
+              updateTask(task.id, { priority: Number(val) as Priority })
+            }
+          >
+            <SelectTrigger className="h-7 w-auto gap-1.5 border-transparent bg-secondary/70 px-2 text-xs hover:bg-secondary">
+              <Flag className={cn('h-3.5 w-3.5', prio.colorClass)} />
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {([3, 2, 1, 0] as const).map((p) => (
+                <SelectItem key={p} value={String(p)}>
+                  <span className="flex items-center gap-2">
+                    <Flag className={cn('h-3.5 w-3.5', PRIORITY_META[p].colorClass)} />
+                    <span>{getPriorityLabel(p, t)}</span>
+                  </span>
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
+
+        <div className="flex items-center gap-1">
+          {!task.is_completed && (
+            <Button
+              type="button"
+              variant="secondary"
+              size="sm"
+              onClick={handleStartFocus}
+              className="h-7 gap-1 px-2 text-[11px]"
+            >
+              <Play className="h-3 w-3 text-primary" />
+              <span className="hidden sm:inline">{t.tasks.startFocusOnTask}</span>
+            </Button>
+          )}
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            onClick={handleRequestDelete}
+            title={t.tasks.deleteTask}
+            aria-label={t.tasks.deleteTask}
+            className="text-muted-foreground hover:text-destructive"
+          >
+            <Trash2 className="h-4 w-4" />
+          </Button>
+          {onClose && (
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              onClick={onClose}
+              title={t.common.close}
+              aria-label={t.common.close}
+              className="text-muted-foreground hover:text-foreground"
+            >
+              <X className="h-4 w-4" />
+            </Button>
+          )}
+        </div>
+      </div>
+
+      {/* Scrollable Body */}
+      <div className="flex-1 space-y-5 overflow-y-auto px-4 py-4">
+        <div>
+          <input
+            type="text"
+            value={task.title}
+            onChange={(e) => updateTask(task.id, { title: e.target.value })}
+            placeholder={t.tasks.taskTitlePlaceholder}
+            className={cn(
+              'w-full bg-transparent text-base font-semibold leading-snug text-foreground placeholder:text-muted-foreground focus:outline-none',
+              task.is_completed && 'text-muted-foreground line-through'
+            )}
+          />
+        </div>
+
+        {/* Properties Grid */}
+        <div className="space-y-3 rounded-xl border border-border/80 bg-background/50 p-3">
+          {/* Status */}
+          <div className="flex items-center justify-between gap-3">
+            <span className="flex items-center gap-2 text-xs text-muted-foreground">
+              <CircleDot className="h-3.5 w-3.5" />
+              {t.tasks.status}
+            </span>
+            <div className="w-44">
+              <Select
+                value={task.status}
+                onValueChange={(val) => setTaskStatus(task.id, val as TaskStatus)}
+              >
+                <SelectTrigger className="h-7 text-xs">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="todo">{t.tasks.statusTodo}</SelectItem>
+                  <SelectItem value="in_progress">{t.tasks.statusInProgress}</SelectItem>
+                  <SelectItem value="done">{t.tasks.statusDone}</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+          </div>
+
+          {/* Project */}
+          <div className="flex items-center justify-between gap-3 border-t border-border/60 pt-2.5">
+            <span className="flex items-center gap-2 text-xs text-muted-foreground">
+              <FolderOpen className="h-3.5 w-3.5" />
+              {t.tasks.project}
+            </span>
+            <div className="w-44">
+              <Select
+                value={task.project_id ?? '__inbox__'}
+                onValueChange={(val) =>
+                  updateTask(task.id, { project_id: val === '__inbox__' ? null : val })
+                }
+              >
+                <SelectTrigger className="h-7 text-xs">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="__inbox__">{t.nav.inbox}</SelectItem>
+                  {sortedProjects.map((proj) => (
+                    <SelectItem key={proj.id} value={proj.id}>
+                      <span className="flex items-center gap-2">
+                        <span
+                          className="h-2 w-2 rounded-full"
+                          style={{ backgroundColor: proj.color }}
+                        />
+                        {proj.name}
+                      </span>
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+          </div>
+
+          {/* Focus Time Spent */}
+          {(task.focused_minutes > 0 || task.pomodoro_sessions > 0) && (
+            <div className="flex items-center justify-between gap-3 border-t border-border/60 pt-2.5">
+              <span className="flex items-center gap-2 text-xs text-muted-foreground">
+                <Timer className="h-3.5 w-3.5 text-primary" />
+                {t.tasks.focusSpent}
+              </span>
+              <span className="text-xs font-semibold tabular-nums text-primary">
+                {formatDuration(task.focused_minutes, language)} · {task.pomodoro_sessions}{' '}
+                {t.tasks.sessionsCount}
+              </span>
+            </div>
+          )}
+
+          {/* Date & Time */}
+          <div className="space-y-2 border-t border-border/60 pt-2.5">
+            <div className="flex items-center justify-between gap-2">
+              <span className="flex items-center gap-2 text-xs text-muted-foreground">
+                <Calendar className="h-3.5 w-3.5" />
+                {t.tasks.dueDate}
+              </span>
+              <div className="flex items-center gap-1">
+                <button
+                  type="button"
+                  onClick={() => updateTask(task.id, { due_date: getTodayISO() })}
+                  className="rounded px-1.5 py-0.5 text-[11px] text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+                >
+                  {t.common.today}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => updateTask(task.id, { due_date: addDaysISO(1) })}
+                  className="rounded px-1.5 py-0.5 text-[11px] text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+                >
+                  {t.common.tomorrow}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => updateTask(task.id, { due_date: addDaysISO(7) })}
+                  className="rounded px-1.5 py-0.5 text-[11px] text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+                >
+                  {t.tasks.plus7Days}
+                </button>
+                {(task.due_date || task.due_time) && (
+                  <button
+                    type="button"
+                    onClick={() => updateTask(task.id, { due_date: null, due_time: null })}
+                    title={t.tasks.clearDate}
+                    className="rounded p-0.5 text-muted-foreground hover:bg-accent hover:text-destructive"
+                  >
+                    <X className="h-3 w-3" />
+                  </button>
+                )}
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 gap-2">
+              <input
+                type="date"
+                value={task.due_date ?? ''}
+                onChange={(e) =>
+                  updateTask(task.id, {
+                    due_date: e.target.value ? e.target.value : null,
+                  })
+                }
+                className="h-8 w-full rounded-md border border-input bg-card px-2.5 text-xs text-foreground focus:outline-none focus:ring-2 focus:ring-ring/50"
+              />
+              <div className="relative flex items-center">
+                <Clock className="pointer-events-none absolute left-2.5 h-3.5 w-3.5 text-muted-foreground" />
+                <input
+                  type="time"
+                  value={task.due_time ?? ''}
+                  onChange={(e) =>
+                    updateTask(task.id, {
+                      due_time: e.target.value ? e.target.value : null,
+                      due_date:
+                        e.target.value && !task.due_date ? getTodayISO() : task.due_date,
+                    })
+                  }
+                  className="h-8 w-full rounded-md border border-input bg-card pl-8 pr-2 text-xs text-foreground focus:outline-none focus:ring-2 focus:ring-ring/50"
+                />
+              </div>
+            </div>
+          </div>
+
+          {/* Duration */}
+          <div className="space-y-1.5 border-t border-border/60 pt-2.5">
+            <div className="flex items-center justify-between">
+              <span className="flex items-center gap-2 text-xs text-muted-foreground">
+                <Timer className="h-3.5 w-3.5" />
+                {t.tasks.duration}
+              </span>
+              <span className="text-xs font-medium text-foreground/80">
+                {task.duration_min
+                  ? formatDuration(task.duration_min, language)
+                  : t.tasks.notSpecified}
+              </span>
+            </div>
+            <div className="flex flex-wrap items-center gap-1">
+              {DURATION_PRESET_MINUTES.map((minutes) => {
+                const selected = task.duration_min === minutes
+                return (
+                  <button
+                    key={minutes}
+                    type="button"
+                    onClick={() =>
+                      updateTask(task.id, {
+                        duration_min: selected ? null : minutes,
+                      })
+                    }
+                    className={cn(
+                      'rounded-md border px-2 py-0.5 text-[11px] transition-colors',
+                      selected
+                        ? 'border-primary bg-primary/15 font-medium text-primary'
+                        : 'border-border/70 text-muted-foreground hover:bg-accent hover:text-foreground'
+                    )}
+                  >
+                    {formatDuration(minutes, language)}
+                  </button>
+                )
+              })}
+              <input
+                type="number"
+                min={1}
+                max={1440}
+                placeholder={t.common.minutesShort}
+                value={task.duration_min ?? ''}
+                onChange={(e) => {
+                  const val = e.target.value.trim()
+                  if (!val) {
+                    updateTask(task.id, { duration_min: null })
+                    return
+                  }
+                  const num = Number(val)
+                  if (!Number.isNaN(num) && num > 0 && num <= 1440) {
+                    updateTask(task.id, { duration_min: Math.round(num) })
+                  }
+                }}
+                className="h-6 w-14 rounded-md border border-input bg-card px-1.5 text-[11px] text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-ring"
+              />
+            </div>
+          </div>
+
+          {/* Recurrence */}
+          <div className="flex items-center justify-between gap-3 border-t border-border/60 pt-2.5">
+            <span className="flex items-center gap-2 text-xs text-muted-foreground">
+              <Repeat className="h-3.5 w-3.5" />
+              {t.tasks.recurrence}
+            </span>
+            <div className="w-44">
+              <Select
+                value={task.recurrence ?? 'none'}
+                onValueChange={(val) =>
+                  updateTask(task.id, {
+                    recurrence: val === 'none' ? null : (val as Recurrence),
+                  })
+                }
+              >
+                <SelectTrigger className="h-7 text-xs">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {recurrenceOptions.map((opt) => (
+                    <SelectItem key={opt.value} value={opt.value}>
+                      {opt.label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+          </div>
+        </div>
+
+        {/* Markdown Description */}
+        <div className="space-y-2">
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+              {t.tasks.descriptionMd}
+            </span>
+            <div className="inline-flex rounded-md border border-border bg-background p-0.5">
+              <button
+                type="button"
+                onClick={() => setMdMode('edit')}
+                className={cn(
+                  'inline-flex items-center gap-1 rounded px-2 py-0.5 text-[11px] transition-colors',
+                  mdMode === 'edit'
+                    ? 'bg-accent font-medium text-foreground'
+                    : 'text-muted-foreground hover:text-foreground'
+                )}
+              >
+                <Pencil className="h-3 w-3" />
+                {t.tasks.editMd}
+              </button>
+              <button
+                type="button"
+                onClick={() => setMdMode('preview')}
+                className={cn(
+                  'inline-flex items-center gap-1 rounded px-2 py-0.5 text-[11px] transition-colors',
+                  mdMode === 'preview'
+                    ? 'bg-accent font-medium text-foreground'
+                    : 'text-muted-foreground hover:text-foreground'
+                )}
+              >
+                <Eye className="h-3 w-3" />
+                {t.tasks.previewMd}
+              </button>
+            </div>
+          </div>
+
+          {mdMode === 'edit' ? (
+            <Textarea
+              value={task.description_md}
+              onChange={(e) => updateTask(task.id, { description_md: e.target.value })}
+              placeholder={t.tasks.mdPlaceholder}
+              className="min-h-[120px] resize-y bg-background/50 font-mono text-xs leading-relaxed"
+            />
+          ) : task.description_md.trim() ? (
+            <div
+              onClick={() => setMdMode('edit')}
+              className="markdown-body cursor-text rounded-lg border border-border/70 bg-background/40 p-3 transition-colors hover:border-border"
+            >
+              <ReactMarkdown remarkPlugins={[remarkGfm]}>{task.description_md}</ReactMarkdown>
+            </div>
+          ) : (
+            <button
+              type="button"
+              onClick={() => setMdMode('edit')}
+              className="w-full rounded-lg border border-dashed border-border/80 px-3 py-4 text-left text-xs text-muted-foreground transition-colors hover:border-primary/40 hover:text-foreground"
+            >
+              {t.tasks.addMdHint}
+            </button>
+          )}
+        </div>
+
+        {/* Subtasks Checklist */}
+        <div className="space-y-2.5">
+          <div className="flex items-center justify-between">
+            <span className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+              <ListChecks className="h-3.5 w-3.5" />
+              {t.tasks.subtasks}
+            </span>
+            {totalSubtasks > 0 && (
+              <span className="text-xs tabular-nums text-muted-foreground">
+                {completedSubtasks} / {totalSubtasks} ({subtaskPercent}%)
+              </span>
+            )}
+          </div>
+
+          {totalSubtasks > 0 && (
+            <div className="h-1.5 w-full overflow-hidden rounded-full bg-muted">
+              <div
+                className="h-full rounded-full bg-primary transition-all duration-300"
+                style={{ width: `${subtaskPercent}%` }}
+              />
+            </div>
+          )}
+
+          <div className="space-y-1">
+            {task.subtasks.map((sub) => (
+              <div
+                key={sub.id}
+                className="group flex items-center gap-2 rounded-lg px-1.5 py-1 transition-colors hover:bg-accent/50"
+              >
+                <button
+                  type="button"
+                  onClick={() => toggleSubtask(task.id, sub.id)}
+                  aria-label={sub.title}
+                  className={cn(
+                    'flex h-4 w-4 shrink-0 items-center justify-center rounded border transition-colors',
+                    sub.is_completed
+                      ? 'border-primary bg-primary text-primary-foreground'
+                      : 'border-muted-foreground/50 hover:border-foreground'
+                  )}
+                >
+                  {sub.is_completed && <Check className="h-2.5 w-2.5 stroke-[3]" />}
+                </button>
+                <input
+                  type="text"
+                  value={sub.title}
+                  onChange={(e) => updateSubtask(task.id, sub.id, e.target.value)}
+                  className={cn(
+                    'min-w-0 flex-1 bg-transparent text-xs focus:outline-none',
+                    sub.is_completed
+                      ? 'text-muted-foreground line-through'
+                      : 'text-foreground'
+                  )}
+                />
+                <button
+                  type="button"
+                  onClick={() => deleteSubtask(task.id, sub.id)}
+                  aria-label={t.common.delete}
+                  className="rounded p-0.5 text-muted-foreground opacity-0 transition-opacity hover:text-destructive group-hover:opacity-100"
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              </div>
+            ))}
+          </div>
+
+          <form onSubmit={handleAddSubtask} className="flex items-center gap-1.5">
+            <Input
+              value={newSubtask}
+              onChange={(e) => setNewSubtask(e.target.value)}
+              placeholder={t.tasks.addSubtaskPlaceholder}
+              className="h-8 bg-background/50 text-xs"
+            />
+            <Button
+              type="submit"
+              size="icon-sm"
+              variant="secondary"
+              disabled={!newSubtask.trim()}
+              aria-label={t.common.add}
+            >
+              <Plus className="h-3.5 w-3.5" />
+            </Button>
+          </form>
+        </div>
+
+        {/* Tags */}
+        <div className="space-y-2">
+          <span className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+            <Hash className="h-3.5 w-3.5" />
+            {t.tasks.tags}
+          </span>
+
+          {task.tags.length > 0 && (
+            <div className="flex flex-wrap gap-1.5">
+              {task.tags.map((tag) => (
+                <span
+                  key={tag}
+                  className="inline-flex items-center gap-1 rounded-md bg-primary/12 px-2 py-0.5 text-xs font-medium text-primary"
+                >
+                  #{tag}
+                  <button
+                    type="button"
+                    onClick={() => removeTagFromTask(task.id, tag)}
+                    aria-label={tag}
+                    className="rounded hover:text-foreground"
+                  >
+                    <X className="h-3 w-3" />
+                  </button>
+                </span>
+              ))}
+            </div>
+          )}
+
+          <form onSubmit={handleAddTag} className="flex items-center gap-1.5">
+            <Input
+              value={newTag}
+              onChange={(e) => setNewTag(e.target.value)}
+              placeholder={t.tasks.newTagPlaceholder}
+              className="h-8 bg-background/50 text-xs"
+            />
+            <Button
+              type="submit"
+              size="icon-sm"
+              variant="secondary"
+              disabled={!newTag.trim()}
+              aria-label={t.common.add}
+            >
+              <Plus className="h-3.5 w-3.5" />
+            </Button>
+          </form>
+
+          {suggestedTags.length > 0 && (
+            <div className="flex flex-wrap gap-1 pt-0.5">
+              {suggestedTags.map((tag) => (
+                <button
+                  key={tag}
+                  type="button"
+                  onClick={() => addTagToTask(task.id, tag)}
+                  className="rounded border border-border/70 px-1.5 py-0.5 text-[11px] text-muted-foreground transition-colors hover:border-primary/40 hover:text-foreground"
+                >
+                  +#{tag}
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+      </div>
+
+      {/* Footer timestamps */}
+      <div className="flex shrink-0 items-center justify-between border-t border-border/70 px-4 py-2 text-[11px] text-muted-foreground">
+        <span>
+          {t.tasks.createdAt}: {formatTimestamp(task.created_at)}
+        </span>
+        <span>
+          {t.tasks.updatedAt}: {formatTimestamp(task.updated_at)}
+        </span>
+      </div>
+
+      <Dialog open={confirmDeleteOpen} onOpenChange={setConfirmDeleteOpen}>
+        <DialogContent className="sm:max-w-sm">
+          <DialogHeader>
+            <DialogTitle>{t.tasks.confirmDeleteTaskTitle}</DialogTitle>
+            <DialogDescription>{t.tasks.confirmDeleteTaskDesc}</DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button
+              type="button"
+              variant="ghost"
+              onClick={() => setConfirmDeleteOpen(false)}
+            >
+              {t.common.cancel}
+            </Button>
+            <Button
+              type="button"
+              variant="destructive"
+              onClick={() => {
+                setConfirmDeleteOpen(false)
+                deleteTask(task.id)
+                onClose?.()
+              }}
+            >
+              {t.common.delete}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </aside>
+  )
+}

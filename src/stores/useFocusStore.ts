@@ -1,0 +1,419 @@
+import { create } from 'zustand'
+import { createJSONStorage, persist } from 'zustand/middleware'
+import { ambientAudio } from '@/lib/ambient-audio'
+import { getTodayISO } from '@/lib/date-utils'
+import { idbStorage } from '@/lib/idb-storage'
+import {
+  ensureNotificationPermission,
+  notifyPomodoroFinished,
+} from '@/lib/notifications'
+import { syncEngine } from '@/lib/sync-engine'
+import { useSettingsStore } from '@/stores/useSettingsStore'
+import { useTaskStore } from '@/stores/useTaskStore'
+import type { AmbientNoiseType, FocusSession, PomodoroMode } from '@/types'
+
+function createId(): string {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+    return crypto.randomUUID()
+  }
+  return `${Date.now()}-${Math.random().toString(36).slice(2, 10)}`
+}
+
+export interface PomodoroDurations {
+  focus: number
+  short_break: number
+  long_break: number
+}
+
+interface FocusStoreState {
+  mode: PomodoroMode
+  durations: PomodoroDurations
+  remainingSeconds: number
+  isRunning: boolean
+  endTimeMs: number | null
+  sessionStartedAt: string | null
+  completedFocusCount: number
+  linkedTaskId: string | null
+  noiseType: AmbientNoiseType
+  noiseVolume: number
+  noisePlaying: boolean
+  focus_sessions: FocusSession[]
+  hasHydrated: boolean
+
+  // Actions
+  setMode: (mode: PomodoroMode) => void
+  setDuration: (mode: PomodoroMode, minutes: number, syncToSettings?: boolean) => void
+  syncDurationsFromSettings: (focus: number, shortBreak: number, longBreak: number) => void
+  startTimer: () => void
+  pauseTimer: () => void
+  toggleTimer: () => void
+  resetTimer: () => void
+  completeCurrentSession: (linkedTaskTitle: string | null, early?: boolean) => void
+  tick: (linkedTaskTitle: string | null) => void
+  setLinkedTaskId: (taskId: string | null) => void
+  setNoiseType: (type: AmbientNoiseType) => void
+  setNoiseVolume: (volume: number) => void
+  toggleNoisePlaying: () => void
+  deleteSession: (id: string) => void
+  importFocusSessions: (sessions: FocusSession[], mode: 'merge' | 'replace') => void
+
+  // Remote sync actions (bypass local sync queue)
+  applyRemoteSessions: (sessions: FocusSession[]) => void
+  upsertRemoteSession: (session: FocusSession) => void
+  removeRemoteSession: (id: string) => void
+  setHasHydrated: (hydrated: boolean) => void
+}
+
+function getInitialDurations(): PomodoroDurations {
+  const cloud = useSettingsStore.getState().cloud
+  return {
+    focus: cloud.focusDuration || 25,
+    short_break: cloud.shortBreakDuration || 5,
+    long_break: cloud.longBreakDuration || 15,
+  }
+}
+
+const initialDurations = getInitialDurations()
+
+export const useFocusStore = create<FocusStoreState>()(
+  persist(
+    (set, get) => ({
+      mode: 'focus',
+      durations: initialDurations,
+      remainingSeconds: initialDurations.focus * 60,
+      isRunning: false,
+      endTimeMs: null,
+      sessionStartedAt: null,
+      completedFocusCount: 0,
+      linkedTaskId: null,
+      noiseType: 'off',
+      noiseVolume: 0.35,
+      noisePlaying: false,
+      focus_sessions: [],
+      hasHydrated: false,
+
+      setMode: (mode) => {
+        const minutes = get().durations[mode]
+        set({
+          mode,
+          remainingSeconds: minutes * 60,
+          isRunning: false,
+          endTimeMs: null,
+          sessionStartedAt: null,
+        })
+      },
+
+      setDuration: (mode, rawMinutes, syncToSettings = true) => {
+        const max = mode === 'focus' ? 120 : 60
+        const minutes = Math.max(1, Math.min(max, Math.round(rawMinutes)))
+        const state = get()
+        const nextDurations = { ...state.durations, [mode]: minutes }
+        const shouldUpdateRemaining = state.mode === mode && !state.isRunning
+        set({
+          durations: nextDurations,
+          ...(shouldUpdateRemaining
+            ? { remainingSeconds: minutes * 60, endTimeMs: null, sessionStartedAt: null }
+            : {}),
+        })
+
+        if (syncToSettings) {
+          if (mode === 'focus') {
+            useSettingsStore.getState().updateCloudSettings({ focusDuration: minutes })
+          } else if (mode === 'short_break') {
+            useSettingsStore.getState().updateCloudSettings({ shortBreakDuration: minutes })
+          } else {
+            useSettingsStore.getState().updateCloudSettings({ longBreakDuration: minutes })
+          }
+        }
+      },
+
+      syncDurationsFromSettings: (focus, shortBreak, longBreak) => {
+        const state = get()
+        const nextDurations: PomodoroDurations = {
+          focus: Math.max(1, Math.min(120, Math.round(focus))),
+          short_break: Math.max(1, Math.min(60, Math.round(shortBreak))),
+          long_break: Math.max(1, Math.min(60, Math.round(longBreak))),
+        }
+        const shouldUpdateRemaining = !state.isRunning
+        set({
+          durations: nextDurations,
+          ...(shouldUpdateRemaining
+            ? { remainingSeconds: nextDurations[state.mode] * 60 }
+            : {}),
+        })
+      },
+
+      startTimer: () => {
+        const state = get()
+        if (state.isRunning) return
+        const cloud = useSettingsStore.getState().cloud
+        const seconds =
+          state.remainingSeconds > 0
+            ? state.remainingSeconds
+            : state.durations[state.mode] * 60
+        const nowMs = Date.now()
+
+        let nextNoiseType = state.noiseType
+        let nextNoisePlaying = state.noisePlaying
+        if (
+          state.mode === 'focus' &&
+          !state.noisePlaying &&
+          state.noiseType === 'off' &&
+          cloud.defaultAmbientNoise !== 'off'
+        ) {
+          nextNoiseType = cloud.defaultAmbientNoise
+          nextNoisePlaying = true
+        }
+
+        set({
+          isRunning: true,
+          remainingSeconds: seconds,
+          endTimeMs: nowMs + seconds * 1000,
+          sessionStartedAt: state.sessionStartedAt ?? new Date(nowMs).toISOString(),
+          noiseType: nextNoiseType,
+          noisePlaying: nextNoisePlaying,
+        })
+
+        if (nextNoiseType !== 'off' && nextNoisePlaying) {
+          ambientAudio.start(nextNoiseType, state.noiseVolume)
+        }
+        void ensureNotificationPermission({ promptBrowser: true })
+      },
+
+      pauseTimer: () => {
+        const state = get()
+        if (!state.isRunning) return
+        const remaining = state.endTimeMs
+          ? Math.max(0, Math.ceil((state.endTimeMs - Date.now()) / 1000))
+          : state.remainingSeconds
+        set({
+          isRunning: false,
+          endTimeMs: null,
+          remainingSeconds: remaining,
+        })
+      },
+
+      toggleTimer: () => {
+        if (get().isRunning) {
+          get().pauseTimer()
+        } else {
+          get().startTimer()
+        }
+      },
+
+      resetTimer: () => {
+        const state = get()
+        set({
+          isRunning: false,
+          endTimeMs: null,
+          sessionStartedAt: null,
+          remainingSeconds: state.durations[state.mode] * 60,
+        })
+      },
+
+      completeCurrentSession: (linkedTaskTitle, early = false) => {
+        const state = get()
+        const cloud = useSettingsStore.getState().cloud
+        const totalSec = state.durations[state.mode] * 60
+        const elapsedSec = early ? Math.max(0, totalSec - state.remainingSeconds) : totalSec
+        const elapsedMin = Math.max(1, Math.round(elapsedSec / 60))
+        const nowIso = new Date().toISOString()
+
+        const shouldLog = state.mode === 'focus' && (!early || elapsedSec >= 60)
+
+        const newSession: FocusSession | null = shouldLog
+          ? {
+              id: createId(),
+              task_id: state.linkedTaskId,
+              task_title: linkedTaskTitle,
+              mode: state.mode,
+              duration_min: elapsedMin,
+              started_at: state.sessionStartedAt ?? nowIso,
+              completed_at: nowIso,
+              date: getTodayISO(),
+              updated_at: nowIso,
+            }
+          : null
+
+        if (!early) {
+          if (cloud.timerSoundEnabled) {
+            ambientAudio.playCompletionChime(cloud.timerSoundVolume)
+          }
+          void notifyPomodoroFinished(state.mode, linkedTaskTitle)
+        }
+
+        const targetSessions = Math.max(1, cloud.sessionsBeforeLongBreak || 4)
+        const nextFocusCount =
+          state.mode === 'focus'
+            ? (!early || shouldLog ? state.completedFocusCount + 1 : state.completedFocusCount)
+            : state.mode === 'long_break'
+              ? 0
+              : state.completedFocusCount
+
+        let nextMode: PomodoroMode = 'focus'
+        if (state.mode === 'focus') {
+          nextMode =
+            nextFocusCount > 0 && nextFocusCount % targetSessions === 0
+              ? 'long_break'
+              : 'short_break'
+        }
+
+        const nextDurationSec = state.durations[nextMode] * 60
+        const shouldAutoStart =
+          !early &&
+          ((nextMode !== 'focus' && cloud.autoStartBreaks) ||
+            (nextMode === 'focus' && cloud.autoStartPomodoros))
+
+        const nowMs = Date.now()
+
+        set({
+          isRunning: shouldAutoStart,
+          endTimeMs: shouldAutoStart ? nowMs + nextDurationSec * 1000 : null,
+          sessionStartedAt: shouldAutoStart ? new Date(nowMs).toISOString() : null,
+          completedFocusCount: nextFocusCount,
+          mode: nextMode,
+          remainingSeconds: nextDurationSec,
+          focus_sessions: newSession
+            ? [newSession, ...state.focus_sessions]
+            : state.focus_sessions,
+        })
+
+        if (newSession) {
+          syncEngine.enqueueFocusSessionUpsert(newSession)
+          if (newSession.task_id) {
+            useTaskStore.getState().addFocusMinutesToTask(newSession.task_id, elapsedMin)
+          }
+        }
+      },
+
+      tick: (linkedTaskTitle) => {
+        const state = get()
+        if (!state.isRunning || !state.endTimeMs) return
+        const remaining = Math.max(0, Math.ceil((state.endTimeMs - Date.now()) / 1000))
+        if (remaining <= 0) {
+          get().completeCurrentSession(linkedTaskTitle, false)
+        } else if (remaining !== state.remainingSeconds) {
+          set({ remainingSeconds: remaining })
+        }
+      },
+
+      setLinkedTaskId: (taskId) => set({ linkedTaskId: taskId }),
+
+      setNoiseType: (type) => {
+        const volume = get().noiseVolume
+        if (type === 'off') {
+          ambientAudio.stop()
+          set({ noiseType: 'off', noisePlaying: false })
+        } else {
+          ambientAudio.start(type, volume)
+          set({ noiseType: type, noisePlaying: true })
+        }
+      },
+
+      setNoiseVolume: (volume) => {
+        const clamped = Math.max(0, Math.min(1, volume))
+        ambientAudio.setVolume(clamped)
+        set({ noiseVolume: clamped })
+      },
+
+      toggleNoisePlaying: () => {
+        const state = get()
+        if (state.noiseType === 'off') {
+          const fallback =
+            useSettingsStore.getState().cloud.defaultAmbientNoise !== 'off'
+              ? useSettingsStore.getState().cloud.defaultAmbientNoise
+              : 'rain'
+          ambientAudio.start(fallback, state.noiseVolume)
+          set({ noiseType: fallback, noisePlaying: true })
+          return
+        }
+        if (state.noisePlaying) {
+          ambientAudio.stop()
+          set({ noisePlaying: false })
+        } else {
+          ambientAudio.start(state.noiseType, state.noiseVolume)
+          set({ noisePlaying: true })
+        }
+      },
+
+      deleteSession: (id) => {
+        const target = get().focus_sessions.find((s) => s.id === id)
+        const nowIso = new Date().toISOString()
+        set((state) => ({
+          focus_sessions: state.focus_sessions.filter((s) => s.id !== id),
+        }))
+        if (target) {
+          syncEngine.enqueueFocusSessionDelete(target, nowIso)
+        }
+      },
+
+      importFocusSessions: (incoming, mode) => {
+        if (mode === 'replace') {
+          const now = new Date().toISOString()
+          const nextIds = new Set(incoming.map((s) => s.id))
+          for (const old of get().focus_sessions) {
+            if (!nextIds.has(old.id)) syncEngine.enqueueFocusSessionDelete(old, now)
+          }
+          set({ focus_sessions: incoming })
+          for (const s of incoming) syncEngine.enqueueFocusSessionUpsert(s)
+          return
+        }
+        const map = new Map(get().focus_sessions.map((s) => [s.id, s]))
+        for (const s of incoming) {
+          map.set(s.id, s)
+          syncEngine.enqueueFocusSessionUpsert(s)
+        }
+        set({
+          focus_sessions: Array.from(map.values()).sort((a, b) =>
+            b.completed_at.localeCompare(a.completed_at)
+          ),
+        })
+      },
+
+      // Remote sync actions
+      applyRemoteSessions: (sessions) => set({ focus_sessions: sessions }),
+
+      upsertRemoteSession: (session) =>
+        set((state) => {
+          const exists = state.focus_sessions.some((s) => s.id === session.id)
+          if (!exists) {
+            return {
+              focus_sessions: [session, ...state.focus_sessions].sort((a, b) =>
+                b.completed_at.localeCompare(a.completed_at)
+              ),
+            }
+          }
+          return {
+            focus_sessions: state.focus_sessions.map((s) => {
+              if (s.id !== session.id) return s
+              const localUpdated = s.updated_at ?? s.completed_at
+              const remoteUpdated = session.updated_at ?? session.completed_at
+              if (localUpdated > remoteUpdated) return s
+              return session
+            }),
+          }
+        }),
+
+      removeRemoteSession: (id) =>
+        set((state) => ({
+          focus_sessions: state.focus_sessions.filter((s) => s.id !== id),
+        })),
+
+      setHasHydrated: (hydrated) => set({ hasHydrated: hydrated }),
+    }),
+    {
+      name: 'tmsg-focus-v1',
+      storage: createJSONStorage(() => idbStorage),
+      partialize: (state) => ({
+        durations: state.durations,
+        completedFocusCount: state.completedFocusCount,
+        linkedTaskId: state.linkedTaskId,
+        noiseVolume: state.noiseVolume,
+        focus_sessions: state.focus_sessions,
+      }),
+      onRehydrateStorage: () => (state) => {
+        state?.setHasHydrated(true)
+      },
+    }
+  )
+)

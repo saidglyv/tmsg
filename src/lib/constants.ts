@@ -1,0 +1,248 @@
+import {
+  Apple,
+  Book,
+  BookOpen,
+  Brain,
+  Briefcase,
+  CloudRain,
+  Code,
+  Coffee,
+  Droplets,
+  Dumbbell,
+  Flame,
+  Folder,
+  Footprints,
+  Heart,
+  Home,
+  Moon,
+  Music,
+  Plane,
+  ShoppingCart,
+  Sparkles,
+  Star,
+  VolumeX,
+  Waves,
+  Wind,
+  type LucideIcon,
+} from 'lucide-react'
+import type { Translations } from '@/i18n/types'
+import type {
+  AmbientNoiseType,
+  HabitIconName,
+  PomodoroMode,
+  Priority,
+  ProjectIconName,
+  Recurrence,
+} from '@/types'
+
+export const PROJECT_COLORS: ReadonlyArray<string> = [
+  '#5e7bff', // Indigo
+  '#ef5350', // Red
+  '#f59e0b', // Amber
+  '#10b981', // Emerald
+  '#06b6d4', // Cyan
+  '#8b5cf6', // Violet
+  '#ec4899', // Pink
+  '#64748b', // Slate
+]
+
+export const PROJECT_ICONS: Record<ProjectIconName, LucideIcon> = {
+  folder: Folder,
+  briefcase: Briefcase,
+  home: Home,
+  star: Star,
+  heart: Heart,
+  book: Book,
+  code: Code,
+  dumbbell: Dumbbell,
+  'shopping-cart': ShoppingCart,
+  plane: Plane,
+  music: Music,
+  sparkles: Sparkles,
+}
+
+export function getProjectIconList(
+  t: Translations
+): ReadonlyArray<{ name: ProjectIconName; label: string }> {
+  return [
+    { name: 'folder', label: t.projects.icons.folder },
+    { name: 'briefcase', label: t.projects.icons.briefcase },
+    { name: 'home', label: t.projects.icons.home },
+    { name: 'star', label: t.projects.icons.star },
+    { name: 'heart', label: t.projects.icons.heart },
+    { name: 'book', label: t.projects.icons.book },
+    { name: 'code', label: t.projects.icons.code },
+    { name: 'dumbbell', label: t.projects.icons.dumbbell },
+    { name: 'shopping-cart', label: t.projects.icons.shoppingCart },
+    { name: 'plane', label: t.projects.icons.plane },
+    { name: 'music', label: t.projects.icons.music },
+    { name: 'sparkles', label: t.projects.icons.sparkles },
+  ]
+}
+
+export interface PriorityMeta {
+  value: Priority
+  shortLabel: string
+  colorClass: string
+  borderClass: string
+  bgClass: string
+  dotColor: string
+}
+
+/**
+ * Industry-standard P1 (High) -> P3 (Low), P4 (None) display labels,
+ * while preserving numeric order 3 > 2 > 1 > 0 for sorting & DB storage.
+ */
+export const PRIORITY_META: Record<Priority, PriorityMeta> = {
+  0: {
+    value: 0,
+    shortLabel: 'P4',
+    colorClass: 'text-muted-foreground',
+    borderClass: 'border-muted-foreground/45 hover:border-foreground/70',
+    bgClass: 'bg-muted-foreground/10 text-muted-foreground',
+    dotColor: '#64748b',
+  },
+  1: {
+    value: 1,
+    shortLabel: 'P3',
+    colorClass: 'text-blue-400',
+    borderClass: 'border-blue-400 hover:bg-blue-400/15',
+    bgClass: 'bg-blue-500/15 text-blue-400',
+    dotColor: '#60a5fa',
+  },
+  2: {
+    value: 2,
+    shortLabel: 'P2',
+    colorClass: 'text-amber-400',
+    borderClass: 'border-amber-400 hover:bg-amber-400/15',
+    bgClass: 'bg-amber-500/15 text-amber-400',
+    dotColor: '#fbbf24',
+  },
+  3: {
+    value: 3,
+    shortLabel: 'P1',
+    colorClass: 'text-rose-500',
+    borderClass: 'border-rose-500 hover:bg-rose-500/15',
+    bgClass: 'bg-rose-500/15 text-rose-500',
+    dotColor: '#f43f5e',
+  },
+}
+
+export function getPriorityLabel(priority: Priority, t: Translations): string {
+  switch (priority) {
+    case 3:
+      return t.tasks.priorityHigh
+    case 2:
+      return t.tasks.priorityMedium
+    case 1:
+      return t.tasks.priorityLow
+    case 0:
+    default:
+      return t.tasks.priorityNone
+  }
+}
+
+export function getRecurrenceOptions(
+  t: Translations
+): ReadonlyArray<{ value: Exclude<Recurrence, null> | 'none'; label: string }> {
+  return [
+    { value: 'none', label: t.tasks.recurrenceNone },
+    { value: 'daily', label: t.tasks.recurrenceDaily },
+    { value: 'weekdays', label: t.tasks.recurrenceWeekdays },
+    { value: 'weekly', label: t.tasks.recurrenceWeekly },
+    { value: 'monthly', label: t.tasks.recurrenceMonthly },
+    { value: 'yearly', label: t.tasks.recurrenceYearly },
+  ]
+}
+
+export const DURATION_PRESET_MINUTES: ReadonlyArray<number> = [15, 30, 45, 60, 90, 120]
+
+export const POMODORO_MODE_STYLE: Record<
+  PomodoroMode,
+  { accentClass: string; ringColor: string }
+> = {
+  focus: {
+    accentClass: 'text-primary',
+    ringColor: 'var(--primary)',
+  },
+  short_break: {
+    accentClass: 'text-emerald-400',
+    ringColor: '#10b981',
+  },
+  long_break: {
+    accentClass: 'text-sky-400',
+    ringColor: '#06b6d4',
+  },
+}
+
+export function getPomodoroModeLabels(
+  mode: PomodoroMode,
+  t: Translations
+): { label: string; shortLabel: string } {
+  switch (mode) {
+    case 'focus':
+      return { label: t.pomodoro.focus, shortLabel: t.pomodoro.focusShort }
+    case 'short_break':
+      return { label: t.pomodoro.shortBreak, shortLabel: t.pomodoro.shortBreakShort }
+    case 'long_break':
+      return { label: t.pomodoro.longBreak, shortLabel: t.pomodoro.longBreakShort }
+  }
+}
+
+export const AMBIENT_NOISE_ICONS: Record<AmbientNoiseType, LucideIcon> = {
+  off: VolumeX,
+  rain: CloudRain,
+  brown: Waves,
+  white: Wind,
+  cafe: Coffee,
+}
+
+export function getAmbientNoiseOptions(
+  t: Translations
+): ReadonlyArray<{
+  value: AmbientNoiseType
+  label: string
+  description: string
+}> {
+  return [
+    { value: 'off', label: t.pomodoro.noiseOff, description: t.pomodoro.noiseOffDesc },
+    { value: 'rain', label: t.pomodoro.noiseRain, description: t.pomodoro.noiseRainDesc },
+    { value: 'brown', label: t.pomodoro.noiseBrown, description: t.pomodoro.noiseBrownDesc },
+    { value: 'white', label: t.pomodoro.noiseWhite, description: t.pomodoro.noiseWhiteDesc },
+    { value: 'cafe', label: t.pomodoro.noiseCafe, description: t.pomodoro.noiseCafeDesc },
+  ]
+}
+
+export const HABIT_ICONS: Record<HabitIconName, LucideIcon> = {
+  flame: Flame,
+  droplets: Droplets,
+  'book-open': BookOpen,
+  dumbbell: Dumbbell,
+  brain: Brain,
+  moon: Moon,
+  coffee: Coffee,
+  footprints: Footprints,
+  apple: Apple,
+  code: Code,
+  music: Music,
+  heart: Heart,
+}
+
+export function getHabitIconList(
+  t: Translations
+): ReadonlyArray<{ name: HabitIconName; label: string }> {
+  return [
+    { name: 'flame', label: t.projects.habitIcons.flame },
+    { name: 'droplets', label: t.projects.habitIcons.droplets },
+    { name: 'book-open', label: t.projects.habitIcons.bookOpen },
+    { name: 'dumbbell', label: t.projects.habitIcons.dumbbell },
+    { name: 'brain', label: t.projects.habitIcons.brain },
+    { name: 'moon', label: t.projects.habitIcons.moon },
+    { name: 'coffee', label: t.projects.habitIcons.coffee },
+    { name: 'footprints', label: t.projects.habitIcons.footprints },
+    { name: 'apple', label: t.projects.habitIcons.apple },
+    { name: 'code', label: t.projects.habitIcons.code },
+    { name: 'music', label: t.projects.habitIcons.music },
+    { name: 'heart', label: t.projects.habitIcons.heart },
+  ]
+}
