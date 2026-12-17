@@ -17,29 +17,44 @@ function triggerFileDownload(filename: string, content: string, mimeType: string
   window.setTimeout(() => URL.revokeObjectURL(url), 1000)
 }
 
-export function exportFullJsonBackup(): void {
-  const taskState = useTaskStore.getState()
-  const habitsState = useHabitsStore.getState()
-  const focusState = useFocusStore.getState()
-  const settingsState = useSettingsStore.getState()
+export function buildBackupPayload(
+  source?: {
+    projects: Project[]
+    tasks: Task[]
+    habits: Habit[]
+    focus_sessions: FocusSession[]
+    settings: TmsgBackupPayload['settings']
+  },
+  exportedAt: string = new Date().toISOString()
+): TmsgBackupPayload {
+  const taskState = source ?? useTaskStore.getState()
+  const habitsState = source ?? useHabitsStore.getState()
+  const focusState = source ?? useFocusStore.getState()
+  const settings = source ? source.settings : useSettingsStore.getState().cloud
 
-  const payload: TmsgBackupPayload = {
+  return {
     app: 'tmsg',
     version: '1.0.0',
-    exported_at: new Date().toISOString(),
+    exported_at: exportedAt,
     projects: taskState.projects,
     tasks: taskState.tasks,
     habits: habitsState.habits,
     focus_sessions: focusState.focus_sessions,
-    settings: settingsState.cloud,
+    settings,
   }
+}
 
+export function exportFullJsonBackup(): void {
+  const payload = buildBackupPayload()
   const filename = `tmsg-backup-${getTodayISO()}.json`
   triggerFileDownload(filename, JSON.stringify(payload, null, 2), 'application/json;charset=utf-8')
 }
 
-export function exportTasksMarkdown(): void {
-  const { projects, tasks } = useTaskStore.getState()
+export function formatTasksMarkdown(
+  tasks: ReadonlyArray<Task>,
+  projects: ReadonlyArray<Project>,
+  exportDateISO: string = getTodayISO()
+): string {
   const projectMap = new Map<string, Project>(projects.map((p) => [p.id, p]))
 
   const groups = new Map<string, Task[]>()
@@ -54,7 +69,7 @@ export function exportTasksMarkdown(): void {
   }
 
   const lines: string[] = [
-    `# tmsg — Tasks Export (${getTodayISO()})`,
+    `# tmsg — Tasks Export (${exportDateISO})`,
     '',
   ]
 
@@ -99,9 +114,15 @@ export function exportTasksMarkdown(): void {
     lines.push('')
   }
 
+  return lines.join('\n')
+}
+
+export function exportTasksMarkdown(): void {
+  const { projects, tasks } = useTaskStore.getState()
+  const exportDateISO = getTodayISO()
   triggerFileDownload(
-    `tmsg-tasks-${getTodayISO()}.md`,
-    lines.join('\n'),
+    `tmsg-tasks-${exportDateISO}.md`,
+    formatTasksMarkdown(tasks, projects, exportDateISO),
     'text/markdown;charset=utf-8'
   )
 }
@@ -113,8 +134,10 @@ function escapeCsvCell(value: string): string {
   return value
 }
 
-export function exportTasksCsv(): void {
-  const { projects, tasks } = useTaskStore.getState()
+export function formatTasksCsv(
+  tasks: ReadonlyArray<Task>,
+  projects: ReadonlyArray<Project>
+): string {
   const projectMap = new Map<string, string>(projects.map((p) => [p.id, p.name]))
 
   const header = [
@@ -165,7 +188,12 @@ export function exportTasksCsv(): void {
   }
 
   // Prepend UTF-8 BOM so Excel / Numbers opens Unicode characters properly
-  const csvWithBom = `\uFEFF${rows.join('\r\n')}`
+  return `\uFEFF${rows.join('\r\n')}`
+}
+
+export function exportTasksCsv(): void {
+  const { projects, tasks } = useTaskStore.getState()
+  const csvWithBom = formatTasksCsv(tasks, projects)
   triggerFileDownload(`tmsg-tasks-${getTodayISO()}.csv`, csvWithBom, 'text/csv;charset=utf-8')
 }
 

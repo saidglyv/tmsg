@@ -36,13 +36,23 @@ export function parseISODate(iso: string): Date | null {
   return date
 }
 
+function addMonthsClampedISO(monthsToAdd: number, base: Date): string {
+  const totalMonths = base.getFullYear() * 12 + base.getMonth() + monthsToAdd
+  const targetYear = Math.floor(totalMonths / 12)
+  const targetMonth = ((totalMonths % 12) + 12) % 12
+  const lastDayOfTargetMonth = new Date(targetYear, targetMonth + 1, 0).getDate()
+  const clampedDay = Math.min(base.getDate(), lastDayOfTargetMonth)
+  return formatDateISO(new Date(targetYear, targetMonth, clampedDay))
+}
+
 export function computeNextRecurrenceDateISO(
   currentDueDate: string | null,
-  recurrence: Exclude<Recurrence, null>
+  recurrence: Exclude<Recurrence, null>,
+  referenceToday: Date = new Date()
 ): string {
-  const todayISO = getTodayISO()
+  const todayISO = getTodayISO(referenceToday)
   const baseISO = currentDueDate && currentDueDate >= todayISO ? currentDueDate : todayISO
-  const base = parseISODate(baseISO) ?? new Date()
+  const base = parseISODate(baseISO) ?? referenceToday
 
   if (recurrence === 'daily') {
     return addDaysISO(1, base)
@@ -66,13 +76,10 @@ export function computeNextRecurrenceDateISO(
   }
 
   if (recurrence === 'monthly') {
-    const nextMonth = new Date(base.getFullYear(), base.getMonth() + 1, base.getDate())
-    return formatDateISO(nextMonth)
+    return addMonthsClampedISO(1, base)
   }
 
-  // yearly
-  const nextYear = new Date(base.getFullYear() + 1, base.getMonth(), base.getDate())
-  return formatDateISO(nextYear)
+  return addMonthsClampedISO(12, base)
 }
 
 export function isOverdue(dueDate: string | null, dueTime: string | null = null): boolean {

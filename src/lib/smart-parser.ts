@@ -1,4 +1,4 @@
-import { addDaysISO, formatDateISO, getTodayISO } from '@/lib/date-utils'
+import { addDaysISO, formatDateISO, getTodayISO, parseISODate } from '@/lib/date-utils'
 import type { ParsedTaskInput, Priority, Project } from '@/types'
 
 const BOUNDARY_START = '(?:^|[\\s,;(\\[])'
@@ -443,7 +443,7 @@ export function parseSmartTaskInput(
       `${BOUNDARY_START}(\\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\\d|3[01]))${BOUNDARY_END}`
     )
     const isoMatch = isoRegex.exec(working)
-    if (isoMatch) {
+    if (isoMatch && parseISODate(isoMatch[1])) {
       const token = isoMatch[1]
       due_date = token
       matchedDateText = token
@@ -452,10 +452,11 @@ export function parseSmartTaskInput(
     }
   }
 
-  // 4e. Explicit DD.MM or DD.MM.YYYY
+  // 4e. Explicit DD.MM or DD.MM.YYYY (avoid semver/IP tokens such as 1.2.3)
   if (!due_date) {
+    const dotDateEnd = '(?=$|[\\s,;!?)\\]]|\\.(?!\\d))'
     const dotDateRegex = new RegExp(
-      `${BOUNDARY_START}((0?[1-9]|[12]\\d|3[01])\\.(0?[1-9]|1[0-2])(?:\\.(\\d{4}))?)${BOUNDARY_END}`
+      `${BOUNDARY_START}((0?[1-9]|[12]\\d|3[01])\\.(0?[1-9]|1[0-2])(?:\\.(\\d{4}))?)${dotDateEnd}`
     )
     const dotMatch = dotDateRegex.exec(working)
     if (dotMatch) {
