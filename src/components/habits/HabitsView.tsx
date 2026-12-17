@@ -122,10 +122,8 @@ export function HabitsView() {
         </Button>
       </header>
 
-      {/* Scrollable Body */}
       <div className="flex-1 overflow-y-auto p-4 sm:p-6">
         <div className="mx-auto max-w-4xl space-y-5">
-          {/* Summary Cards */}
           <div className="grid grid-cols-3 gap-3">
             <div className="rounded-2xl border border-border bg-card p-3.5 shadow-xs sm:p-4">
               <div className="flex items-center gap-1.5 text-[11px] text-muted-foreground">

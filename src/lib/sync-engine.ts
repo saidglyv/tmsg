@@ -281,10 +281,6 @@ class OfflineSyncEngine {
     return count
   }
 
-  // ============================================================================
-  // Auth & Profile Operations
-  // ============================================================================
-
   async signInWithPassword(
     email: string,
     password: string
@@ -374,10 +370,6 @@ class OfflineSyncEngine {
     useSyncStore.getState().setUser(null)
   }
 
-  // ============================================================================
-  // Cloud Settings Push (`public.user_settings`)
-  // ============================================================================
-
   scheduleSettingsPush(settings: CloudSettings, updatedAt: string): void {
     if (!this.userId || !supabase) return
     this.pendingSettingsPayload = { settings, updatedAt }
@@ -417,10 +409,7 @@ class OfflineSyncEngine {
     }
   }
 
-  // ============================================================================
-  // Optimistic Local Enqueue API (called by Zustand stores)
-  // ============================================================================
-
+  // Coalesces rapid mutations on the same record via deterministic `table:recordId` key.
   private enqueue(
     table: SyncTableName,
     recordId: string,
@@ -508,10 +497,6 @@ class OfflineSyncEngine {
     const row = focusSessionToDbRow(session, deletedAt)
     this.enqueue('focus_sessions', session.id, 'delete', row, deletedAt)
   }
-
-  // ============================================================================
-  // Queue Flush -> Supabase
-  // ============================================================================
 
   private scheduleFlush(delayMs = 250): void {
     if (this.flushScheduledTimer !== null) {
@@ -620,10 +605,7 @@ class OfflineSyncEngine {
     }
   }
 
-  // ============================================================================
-  // Full Two-Way Sync (Flush Queue + Pull Remote + Push Missing/Newer Local)
-  // ============================================================================
-
+  // Flushes local pending mutations first so unsent offline edits win over stale remote state.
   async syncNow(): Promise<void> {
     if (!supabase || !this.userId || !this.adapter) return
     if (this.isSyncingFull) return
@@ -844,10 +826,6 @@ class OfflineSyncEngine {
       this.isSyncingFull = false
     }
   }
-
-  // ============================================================================
-  // Supabase Realtime Subscription (cross-device live updates)
-  // ============================================================================
 
   private unsubscribeRealtime(): void {
     if (this.realtimeChannel && supabase) {

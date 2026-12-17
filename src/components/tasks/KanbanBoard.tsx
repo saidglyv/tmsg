@@ -268,7 +268,6 @@ function KanbanColumn({
         isOver ? 'border-primary/60 bg-primary/8' : 'border-border/70'
       )}
     >
-      {/* Column Header */}
       <div className="mb-2.5 flex items-center justify-between px-1.5 py-1">
         <div className="flex items-center gap-2">
           <Icon className="h-4 w-4 shrink-0" style={{ color: accentColor }} />
@@ -288,7 +287,6 @@ function KanbanColumn({
         </button>
       </div>
 
-      {/* Inline Card Creator */}
       {adding && (
         <form onSubmit={handleCreate} className="mb-2 px-0.5">
           <input
@@ -308,7 +306,6 @@ function KanbanColumn({
         </form>
       )}
 
-      {/* Cards */}
       <div className="flex-1 space-y-2 overflow-y-auto px-0.5 pb-1">
         {tasks.length === 0 ? (
           <div className="flex h-24 items-center justify-center rounded-xl border border-dashed border-border/70 text-[11px] text-muted-foreground">

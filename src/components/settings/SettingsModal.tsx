@@ -153,16 +153,14 @@ export function SettingsModal() {
 
   const desktopRuntime = isDesktopTauri()
 
-  // Local UI state for interactive controls
-  const [customHexInput, setCustomHexInput] = useState(cloud.accentColor)
+  const [customHexDraft, setCustomHexDraft] = useState<string | null>(null)
   const [recordingAction, setRecordingAction] = useState<ShortcutActionId | null>(null)
   const [shortcutConflict, setShortcutConflict] = useState<string | null>(null)
   const [recordingGlobalHotkey, setRecordingGlobalHotkey] = useState(false)
   const [desktopFeedback, setDesktopFeedback] = useState<string | null>(null)
   const [notifFeedback, setNotifFeedback] = useState<string | null>(null)
 
-  // Profile & Data tab state
-  const [displayNameDraft, setDisplayNameDraft] = useState(cloud.displayName)
+  const [displayNameDraft, setDisplayNameDraft] = useState<string | null>(null)
   const [newPassword, setNewPassword] = useState('')
   const [profileMessage, setProfileMessage] = useState<string | null>(null)
   const [profileBusy, setProfileBusy] = useState(false)
@@ -172,18 +170,13 @@ export function SettingsModal() {
   const [copiedDiag, setCopiedDiag] = useState(false)
   const fileInputRef = useRef<HTMLInputElement | null>(null)
 
+  const customHexInput = customHexDraft ?? cloud.accentColor
+  const effectiveDisplayName = displayNameDraft ?? (cloud.displayName || user?.displayName || '')
+
   const manualUpdateStatus = useUpdateStore((s) => s.manualStatus)
   const availableVersion = useUpdateStore((s) => s.availableVersion)
   const releaseUrl = useUpdateStore((s) => s.releaseUrl)
   const checkForUpdates = useUpdateStore((s) => s.checkForUpdates)
-
-  useEffect(() => {
-    setCustomHexInput(cloud.accentColor)
-  }, [cloud.accentColor])
-
-  useEffect(() => {
-    setDisplayNameDraft(cloud.displayName || user?.displayName || '')
-  }, [cloud.displayName, user?.displayName])
 
   // Sync live desktop status from Tauri Rust backend when opening Desktop tab
   useEffect(() => {
@@ -312,7 +305,8 @@ export function SettingsModal() {
     setProfileBusy(true)
     setProfileMessage(null)
     try {
-      const res = await syncEngine.updateProfileDisplayName(displayNameDraft)
+      const res = await syncEngine.updateProfileDisplayName(effectiveDisplayName)
+      setDisplayNameDraft(null)
       setProfileMessage(res.error ?? t.settings.dataTab.profileSaved)
     } finally {
       setProfileBusy(false)
@@ -420,7 +414,6 @@ export function SettingsModal() {
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogContent className="flex h-[90dvh] max-h-[760px] w-[96vw] max-w-4xl flex-col gap-0 overflow-hidden p-0">
-        {/* Header */}
         <div className="shrink-0 border-b border-border px-5 py-3.5 pr-11">
           <DialogTitle className="text-base font-semibold text-foreground">
             {t.settings.title}
@@ -432,7 +425,6 @@ export function SettingsModal() {
 
         {/* Body: Responsive Left Rail (Desktop) / Top Strip (Mobile) + Content */}
         <div className="flex min-h-0 flex-1 flex-col md:flex-row">
-          {/* Navigation Tabs */}
           <nav
             aria-label={t.settings.title}
             className="flex shrink-0 gap-1 overflow-x-auto border-b border-border bg-sidebar/60 p-2 md:w-56 md:flex-col md:overflow-y-auto md:border-r md:border-b-0 md:p-3"
@@ -459,12 +451,10 @@ export function SettingsModal() {
             })}
           </nav>
 
-          {/* Active Tab Pane */}
           <div className="min-h-0 flex-1 overflow-y-auto p-4 sm:p-6">
             {/* 1. GENERAL */}
             {activeTab === 'general' && (
               <div className="space-y-6">
-                {/* Language */}
                 <div className="space-y-2">
                   <label className="block text-xs font-semibold uppercase tracking-wider text-muted-foreground">
                     {t.settings.general.language}
@@ -692,7 +682,6 @@ export function SettingsModal() {
             {/* 2. APPEARANCE & MODULES */}
             {activeTab === 'appearance' && (
               <div className="space-y-6">
-                {/* Theme Mode */}
                 <div className="space-y-2">
                   <span className="block text-xs font-semibold uppercase tracking-wider text-muted-foreground">
                     {t.settings.appearance.themeMode}
@@ -734,7 +723,6 @@ export function SettingsModal() {
                   )}
                 </div>
 
-                {/* Accent Color */}
                 <div className="space-y-2.5 rounded-2xl border border-border bg-card/60 p-4">
                   <span className="block text-xs font-semibold uppercase tracking-wider text-muted-foreground">
                     {t.settings.appearance.accentColor}
@@ -746,7 +734,10 @@ export function SettingsModal() {
                         <button
                           key={swatch.hex}
                           type="button"
-                          onClick={() => updateCloud({ accentColor: swatch.hex })}
+                          onClick={() => {
+                            setCustomHexDraft(null)
+                            updateCloud({ accentColor: swatch.hex })
+                          }}
                           title={swatch.name}
                           className={cn(
                             'flex h-8 w-8 items-center justify-center rounded-full transition-transform hover:scale-110',
@@ -767,16 +758,20 @@ export function SettingsModal() {
                       <input
                         type="color"
                         value={cloud.accentColor}
-                        onChange={(e) => updateCloud({ accentColor: e.target.value })}
+                        onChange={(e) => {
+                          setCustomHexDraft(null)
+                          updateCloud({ accentColor: e.target.value })
+                        }}
                         className="h-8 w-8 cursor-pointer rounded border border-border bg-transparent p-0.5"
                       />
                       <Input
                         value={customHexInput}
                         onChange={(e) => {
                           const val = e.target.value
-                          setCustomHexInput(val)
+                          setCustomHexDraft(val)
                           if (/^#[0-9a-fA-F]{6}$/.test(val)) {
                             updateCloud({ accentColor: val.toLowerCase() })
+                            setCustomHexDraft(null)
                           }
                         }}
                         maxLength={7}
@@ -931,7 +926,6 @@ export function SettingsModal() {
             {/* 3. FOCUS & TASKS */}
             {activeTab === 'focus' && (
               <div className="space-y-6">
-                {/* Timer Durations */}
                 <div className="space-y-3 rounded-2xl border border-border bg-card/60 p-4">
                   <h3 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
                     {t.settings.focus.durationsTitle}
@@ -1250,7 +1244,6 @@ export function SettingsModal() {
                   </div>
                 </div>
 
-                {/* Quiet Hours */}
                 <div className="space-y-3 rounded-2xl border border-border bg-card/60 p-4">
                   <div className="flex items-center justify-between gap-4">
                     <div>
@@ -1347,7 +1340,6 @@ export function SettingsModal() {
                   </div>
                 )}
 
-                {/* Vim Mode */}
                 <div className="flex items-center justify-between gap-4 rounded-2xl border border-border bg-card/60 p-4">
                   <div>
                     <p className="text-xs font-semibold text-foreground">
@@ -1419,7 +1411,6 @@ export function SettingsModal() {
                     </p>
                   </div>
 
-                  {/* Autostart */}
                   <div className="flex items-center justify-between gap-4 border-t border-border/60 pt-3">
                     <div>
                       <p className="text-xs font-medium text-foreground">
@@ -1468,7 +1459,6 @@ export function SettingsModal() {
                     </div>
                   </div>
 
-                  {/* Start minimized */}
                   <div className="flex items-center justify-between gap-4 border-t border-border/60 pt-3">
                     <div>
                       <p className="text-xs font-medium text-foreground">
@@ -1520,7 +1510,6 @@ export function SettingsModal() {
                     <p className="text-xs text-primary">{desktopFeedback}</p>
                   )}
 
-                  {/* Always on Top */}
                   <div className="flex items-center justify-between gap-4 border-t border-border/60 pt-3">
                     <div>
                       <p className="text-xs font-medium text-foreground">
@@ -1626,7 +1615,7 @@ export function SettingsModal() {
 
                       <form onSubmit={(e) => void handleSaveDisplayName(e)} className="flex gap-2">
                         <Input
-                          value={displayNameDraft}
+                          value={effectiveDisplayName}
                           onChange={(e) => setDisplayNameDraft(e.target.value)}
                           placeholder={t.settings.dataTab.displayNamePlaceholder}
                           className="h-8 text-xs"

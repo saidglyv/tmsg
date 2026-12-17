@@ -66,11 +66,11 @@ export function SyncStatusIndicator({ onOpenAuth }: SyncStatusIndicatorProps) {
     void syncEngine.signOut()
   }
 
-  let label = t.sync.local
-  let tooltip = t.sync.localTooltip
-  let dotClass = 'bg-muted-foreground/60'
-  let textClass = 'text-muted-foreground'
-  let Icon = CloudOff
+  let label: string
+  let tooltip: string
+  let dotClass: string
+  let textClass: string
+  let Icon: typeof CloudOff
   let iconSpin = false
 
   if (!user) {

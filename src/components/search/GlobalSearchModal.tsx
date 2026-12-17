@@ -504,17 +504,23 @@ export function GlobalSearchModal({ onRequestQuickAdd }: GlobalSearchModalProps)
     cloud.defaultPriority,
   ])
 
-  useEffect(() => {
-    if (open) {
+  const handleOpenChange = (nextOpen: boolean) => {
+    if (nextOpen) {
       setQuery('')
       setActiveIndex(0)
-      window.setTimeout(() => inputRef.current?.focus(), 20)
     }
-  }, [open])
+    setOpen(nextOpen)
+  }
 
   useEffect(() => {
-    setActiveIndex(0)
-  }, [query])
+    if (!open) return
+    const timer = window.setTimeout(() => {
+      setQuery('')
+      setActiveIndex(0)
+      inputRef.current?.focus()
+    }, 15)
+    return () => window.clearTimeout(timer)
+  }, [open])
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
     if (results.length === 0) return
@@ -662,7 +668,10 @@ export function GlobalSearchModal({ onRequestQuickAdd }: GlobalSearchModalProps)
           ref={inputRef}
           type="text"
           value={query}
-          onChange={(e) => setQuery(e.target.value)}
+          onChange={(e) => {
+            setQuery(e.target.value)
+            setActiveIndex(0)
+          }}
           onKeyDown={handleKeyDown}
           placeholder={t.commandPalette.placeholder}
           className="w-full bg-transparent text-sm text-foreground placeholder:text-muted-foreground focus:outline-none"
@@ -725,11 +734,11 @@ export function GlobalSearchModal({ onRequestQuickAdd }: GlobalSearchModalProps)
 
   if (isMobile) {
     return (
-      <Sheet open={open} onOpenChange={setOpen}>
+      <Sheet open={open} onOpenChange={handleOpenChange}>
         <SheetContent
           side="bottom"
           showHandle
-          onSwipeClose={() => setOpen(false)}
+          onSwipeClose={() => handleOpenChange(false)}
           className="overflow-hidden p-0 pb-[env(safe-area-inset-bottom)]"
         >
           <SheetTitle className="sr-only">{t.common.search}</SheetTitle>
@@ -743,7 +752,7 @@ export function GlobalSearchModal({ onRequestQuickAdd }: GlobalSearchModalProps)
   }
 
   return (
-    <Dialog open={open} onOpenChange={setOpen}>
+    <Dialog open={open} onOpenChange={handleOpenChange}>
       <DialogContent
         hideClose
         className="top-[14%] translate-y-0 gap-0 overflow-hidden p-0 sm:max-w-xl"

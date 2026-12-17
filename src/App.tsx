@@ -522,7 +522,6 @@ export function App() {
           <MiniTimerIndicator compact />
         )}
 
-        {/* Center Content Area */}
         <main className="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
           <UpdateBanner />
 

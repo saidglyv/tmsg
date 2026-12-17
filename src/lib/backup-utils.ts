@@ -75,11 +75,11 @@ export function exportTasksMarkdown(): void {
               ? ' `[P3]`'
               : ''
       const dueTag = task.due_date
-        ? ` 📅 ${task.due_date}${task.due_time ? ` ${task.due_time}` : ''}`
+        ? ` (${task.due_date}${task.due_time ? ` ${task.due_time}` : ''})`
         : ''
       const hashTags = task.tags.length > 0 ? ` ${task.tags.map((t) => `#${t}`).join(' ')}` : ''
       const focusTag =
-        task.focused_minutes > 0 ? ` ⏱️ ${task.focused_minutes}m` : ''
+        task.focused_minutes > 0 ? ` [${task.focused_minutes}m]` : ''
 
       lines.push(`- [${check}] **${task.title}**${prioTag}${dueTag}${focusTag}${hashTags}`)
 

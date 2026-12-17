@@ -188,7 +188,6 @@ export function AuthScreen({ onCancel }: AuthScreenProps) {
           </div>
         )}
 
-        {/* Mode Switcher */}
         <div
           role="tablist"
           className="mb-5 grid grid-cols-2 gap-1 rounded-xl border border-border bg-muted/60 p-1"
@@ -231,7 +230,6 @@ export function AuthScreen({ onCancel }: AuthScreenProps) {
           </button>
         </div>
 
-        {/* Email & Password Form */}
         <form onSubmit={(e) => void handleSubmit(e)} className="space-y-3.5">
           <div className="space-y-1.5">
             <label

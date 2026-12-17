@@ -67,10 +67,7 @@ export const idbStorage: StateStorage = {
   },
 }
 
-// ============================================================================
-// Offline Sync Queue Storage (IndexedDB `sync_queue` store + localStorage fallback)
-// ============================================================================
-
+// Falls back to localStorage when IndexedDB is unavailable (restricted WebViews / test runners).
 function readFallbackQueue(): SyncQueueItem[] {
   try {
     const raw = window.localStorage.getItem(FALLBACK_QUEUE_KEY)

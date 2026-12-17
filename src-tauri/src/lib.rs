@@ -1,3 +1,5 @@
+// Desktop-only modules (`tray-icon`, `global-shortcut`, `autostart`, `window-state`)
+// are isolated behind target cfg guards so Android builds compile without desktop symbols.
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
 mod desktop {
     use serde::{Deserialize, Serialize};
@@ -91,7 +93,6 @@ mod desktop {
 
         let initial_prefs = load_prefs(app.handle());
 
-        // System tray setup
         let open_item = MenuItem::with_id(app, "open", "Open tmsg", true, None::<&str>)?;
         let quick_add_item =
             MenuItem::with_id(app, "quick_add", "Quick Add Task", true, None::<&str>)?;
@@ -130,7 +131,6 @@ mod desktop {
         }
         tray_builder.build(app)?;
 
-        // Global shortcut plugin setup
         app.handle().plugin(
             tauri_plugin_global_shortcut::Builder::new()
                 .with_handler(move |app_handle, _shortcut, event| {

@@ -445,7 +445,6 @@ export function CalendarView() {
                 )}
                 style={{ height: `${TOTAL_GRID_HEIGHT_PX}px` }}
               >
-                {/* Time Labels Column */}
                 <div className="relative w-16 shrink-0 border-r border-border/60 bg-card/20 select-none">
                   {TIME_SLOTS.map((slot) => (
                     <div
@@ -462,7 +461,6 @@ export function CalendarView() {
                   ))}
                 </div>
 
-                {/* Day Columns */}
                 <div
                   className={cn(
                     'grid flex-1',

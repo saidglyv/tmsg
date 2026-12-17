@@ -8,16 +8,10 @@ import {
   notifyPomodoroFinished,
 } from '@/lib/notifications'
 import { syncEngine } from '@/lib/sync-engine'
+import { createId } from '@/lib/utils'
 import { useSettingsStore } from '@/stores/useSettingsStore'
 import { useTaskStore } from '@/stores/useTaskStore'
 import type { AmbientNoiseType, FocusSession, PomodoroMode } from '@/types'
-
-function createId(): string {
-  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
-    return crypto.randomUUID()
-  }
-  return `${Date.now()}-${Math.random().toString(36).slice(2, 10)}`
-}
 
 export interface PomodoroDurations {
   focus: number
@@ -40,7 +34,6 @@ interface FocusStoreState {
   focus_sessions: FocusSession[]
   hasHydrated: boolean
 
-  // Actions
   setMode: (mode: PomodoroMode) => void
   setDuration: (mode: PomodoroMode, minutes: number, syncToSettings?: boolean) => void
   syncDurationsFromSettings: (focus: number, shortBreak: number, longBreak: number) => void
@@ -370,7 +363,6 @@ export const useFocusStore = create<FocusStoreState>()(
         })
       },
 
-      // Remote sync actions
       applyRemoteSessions: (sessions) => set({ focus_sessions: sessions }),
 
       upsertRemoteSession: (session) =>

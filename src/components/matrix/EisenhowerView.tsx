@@ -220,7 +220,6 @@ function QuadrantBox({
         isOver ? 'border-primary bg-primary/8' : 'border-border'
       )}
     >
-      {/* Quadrant Header */}
       <div className="mb-2.5 flex items-start justify-between gap-2">
         <div>
           <div className="flex items-center gap-2">
@@ -239,7 +238,6 @@ function QuadrantBox({
         </span>
       </div>
 
-      {/* Inline Quick Add */}
       <form onSubmit={handleAdd} className="mb-2.5 flex items-center gap-1.5">
         <input
           type="text"
@@ -259,7 +257,6 @@ function QuadrantBox({
         </Button>
       </form>
 
-      {/* Task Cards */}
       <div className="flex-1 space-y-1.5 overflow-y-auto pr-0.5">
         {tasks.length === 0 ? (
           <div className="flex h-24 items-center justify-center rounded-xl border border-dashed border-border/70 text-xs text-muted-foreground">
@@ -428,7 +425,6 @@ export function EisenhowerView() {
           </div>
         </header>
 
-        {/* 2x2 Quadrants Grid */}
         <div className="flex-1 overflow-y-auto p-4 sm:p-5">
           <div className="mx-auto grid h-full min-h-[560px] max-w-6xl gap-4 md:grid-cols-2">
             <QuadrantBox

@@ -5,6 +5,7 @@ import { detectSystemLanguage } from '@/i18n'
 import { addDaysISO, computeNextRecurrenceDateISO, getTodayISO } from '@/lib/date-utils'
 import { idbStorage } from '@/lib/idb-storage'
 import { syncEngine } from '@/lib/sync-engine'
+import { createId } from '@/lib/utils'
 import { useUndoStore } from '@/stores/useUndoStore'
 import type {
   ActiveView,
@@ -17,13 +18,6 @@ import type {
   TaskLayoutMode,
   TaskStatus,
 } from '@/types'
-
-function createId(): string {
-  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
-    return crypto.randomUUID()
-  }
-  return `${Date.now()}-${Math.random().toString(36).slice(2, 10)}`
-}
 
 export interface CreateTaskInput {
   title: string
@@ -70,7 +64,6 @@ interface TaskStoreState {
   isMobileMoreOpen: boolean
   hasHydrated: boolean
 
-  // Actions — Tasks
   addTask: (input: CreateTaskInput) => Task
   duplicateTask: (id: string) => Task | null
   updateTask: (id: string, patch: UpdateTaskInput) => void
@@ -81,7 +74,6 @@ interface TaskStoreState {
   rolloverOverdueTasks: () => number
   reorderTasks: (activeId: string, overId: string) => void
 
-  // Actions — Multi-select & Bulk Operations
   toggleTaskSelection: (
     id: string,
     orderedVisibleIds?: string[],
@@ -93,17 +85,14 @@ interface TaskStoreState {
   bulkUpdateTasks: (ids: string[], patch: UpdateTaskInput) => void
   bulkDeleteTasks: (ids: string[]) => void
 
-  // Actions — Subtasks
   addSubtask: (taskId: string, title: string) => void
   toggleSubtask: (taskId: string, subtaskId: string) => void
   updateSubtask: (taskId: string, subtaskId: string, title: string) => void
   deleteSubtask: (taskId: string, subtaskId: string) => void
 
-  // Actions — Tags
   addTagToTask: (taskId: string, tag: string) => void
   removeTagFromTask: (taskId: string, tag: string) => void
 
-  // Actions — Projects
   addProject: (input: { name: string; color: string; icon: ProjectIconName }) => Project
   updateProject: (
     id: string,
@@ -111,7 +100,6 @@ interface TaskStoreState {
   ) => void
   deleteProject: (id: string) => void
 
-  // Actions — Backup Import & Demo Seed
   importProjectsAndTasks: (
     projects: Project[],
     tasks: Task[],
@@ -127,7 +115,6 @@ interface TaskStoreState {
   upsertRemoteTask: (task: Task) => void
   removeRemoteTask: (id: string) => void
 
-  // Actions — UI
   setActiveView: (view: ActiveView) => void
   setTaskLayoutMode: (mode: TaskLayoutMode) => void
   selectTask: (id: string | null) => void

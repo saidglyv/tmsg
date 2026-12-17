@@ -116,10 +116,7 @@ export function makeHabitLogId(habitId: string, logDate: string): string {
   return `${habitId}::${logDate}`
 }
 
-// ============================================================================
-// Client Model -> DB Row (without user_id; user_id is attached at push time)
-// ============================================================================
-
+// `user_id` is omitted here and attached at flush time from the active auth session.
 export function projectToDbRow(
   project: Project,
   deletedAt: string | null = null
@@ -221,10 +218,6 @@ export function focusSessionToDbRow(
     deleted_at: deletedAt,
   }
 }
-
-// ============================================================================
-// DB Row -> Client Model
-// ============================================================================
 
 export function dbRowToProject(row: DbProjectRow): Project {
   return {

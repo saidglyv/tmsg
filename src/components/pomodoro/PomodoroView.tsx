@@ -206,13 +206,11 @@ export function PomodoroView() {
         </div>
       </header>
 
-      {/* Main Content */}
       <div className="flex-1 overflow-y-auto p-4 sm:p-6">
         <div className="mx-auto grid max-w-5xl gap-6 lg:grid-cols-[1.18fr_0.82fr]">
           {/* Left Column: Timer + Ambient Sound */}
           <div className="space-y-5">
             <div className="rounded-2xl border border-border bg-card p-5 shadow-xs sm:p-6">
-              {/* Mode Switcher */}
               <div className="mx-auto grid max-w-md grid-cols-3 gap-1 rounded-xl border border-border bg-background/70 p-1">
                 {(['focus', 'short_break', 'long_break'] as const).map((m) => (
                   <button
@@ -318,7 +316,6 @@ export function PomodoroView() {
                   </div>
                 </div>
 
-                {/* Controls */}
                 <div className="mt-2 flex items-center gap-3">
                   <Button
                     variant="outline"

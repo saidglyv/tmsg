@@ -280,7 +280,6 @@ export function AnalyticsView() {
         </div>
       </header>
 
-      {/* Scrollable Dashboard */}
       <div className="flex-1 overflow-y-auto p-4 sm:p-6">
         <div className="mx-auto max-w-5xl space-y-5">
           {/* 4 KPI Summary Cards */}

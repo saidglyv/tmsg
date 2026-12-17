@@ -4,15 +4,9 @@ import { detectSystemLanguage, getDictionary } from '@/i18n'
 import { addDaysISO, getTodayISO } from '@/lib/date-utils'
 import { idbStorage } from '@/lib/idb-storage'
 import { syncEngine } from '@/lib/sync-engine'
+import { createId } from '@/lib/utils'
 import { useSettingsStore } from '@/stores/useSettingsStore'
 import type { Habit, HabitIconName } from '@/types'
-
-function createId(): string {
-  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
-    return crypto.randomUUID()
-  }
-  return `${Date.now()}-${Math.random().toString(36).slice(2, 10)}`
-}
 
 export interface CreateHabitInput {
   name: string
@@ -277,7 +271,6 @@ export const useHabitsStore = create<HabitsStoreState>()(
         })
       },
 
-      // Remote sync actions
       applyRemoteHabits: (habits) => set({ habits }),
 
       upsertRemoteHabit: (habit) =>
