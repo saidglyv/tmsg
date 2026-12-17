@@ -1,115 +1,135 @@
-# tmsg
+<div align="center">
+  <img src="public/favicon.svg" alt="tmsg logo" width="72" height="72" />
+  <h1>tmsg</h1>
+  <p>Offline-first cross-platform task manager built with Tauri 2, React, TypeScript, and Supabase.</p>
+  <p>
+    <a href="https://github.com/saidglyv/tmsg/actions/workflows/ci.yml"><img src="https://github.com/saidglyv/tmsg/actions/workflows/ci.yml/badge.svg" alt="CI" /></a>
+    <a href="https://github.com/saidglyv/tmsg/actions/workflows/build.yml"><img src="https://github.com/saidglyv/tmsg/actions/workflows/build.yml/badge.svg" alt="Build & Release" /></a>
+    <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue.svg" alt="MIT License" /></a>
+  </p>
+</div>
 
-**tmsg** is a fast, offline-first personal productivity workspace and task manager built for **Windows**, **Linux**, **Android**, and the **Web** from a single codebase.
+`tmsg` is a lightweight personal task manager and focus workspace targeting Windows, Linux, and Android from a single TypeScript and Rust codebase. It uses Tauri 2 and system WebViews instead of bundling Electron, stores all data locally in IndexedDB first for instant offline operation, and optionally synchronizes across devices through Supabase PostgreSQL with Row Level Security.
 
-Designed for keyboard-driven speed and zero-latency interactions, **tmsg** combines smart natural-language task capture, Kanban workflows, an Eisenhower Matrix, timeblocking calendar, procedural Pomodoro focus audio, habit tracking, and GitHub-style productivity analytics — backed by local IndexedDB persistence and optional real-time cloud sync via Supabase.
+## Screenshots
 
----
+![Desktop Dark Workspace](docs/screenshots/desktop-dark.png)
 
-## Key Features
+| Eisenhower Matrix & Planning | Android Mobile UI |
+| :---: | :---: |
+| ![Desktop Eisenhower Matrix](docs/screenshots/desktop-views.png) | ![Mobile Interface](docs/screenshots/mobile-view.png) |
 
-- **Multilingual Smart Quick Add (NLP)** — Capture tasks naturally with live token recognition and visual chips for dates, times, `#project` / `#tags`, and `!1`–`!4` priorities across 7 languages.
-- **Flexible Task Workflows** — Switch seamlessly between **List View** (with subtasks, recurring schedules, Markdown notes, and Vim-style `J`/`K` navigation), **Kanban Board** (`To Do`, `In Progress`, `Done` with drag-and-drop), and a 4-quadrant **Eisenhower Matrix**.
-- **Timeblocking Calendar** — Day and Week timelines (`06:00–24:00`) with drag-and-drop scheduling and resizable duration blocks.
-- **Focus & Procedural Ambient Audio** — Task-linked Pomodoro timer with automatic break transitions, tracked focus minutes per task, and a built-in zero-asset **Web Audio API** sound synthesizer (*Rain*, *Brown Noise*, *White Noise*, and *Muffled Café*).
-- **Habits & Productivity Analytics** — Daily goal tracking, streaks, 30-day consistency grids, and an Analytics dashboard featuring a GitHub-style multi-month activity heatmap.
-- **Deep Customization & Modularity** — System, Light, Dark, and pure **AMOLED (`#000000`)** themes, custom HEX accents, UI density, font family & scale, border radius presets, reduced motion, and modular sidebar/navigation toggles.
-- **7 Built-in Languages** — English (`EN`), Русский (`RU`), Azərbaycan (`AZ`), Türkçe (`TR`), Français (`FR`), Deutsch (`DE`), and Español (`ES`) with instant switching and auto-detection.
-- **Offline-First & Real-Time Cloud Sync** — Optimistic local storage in IndexedDB with an automatic offline mutation queue, Supabase PostgreSQL Row-Level Security (RLS), Realtime cross-device updates, and synced cloud preferences (`user_settings`).
-- **Native Desktop & Mobile Integration** — System tray, launch at login (`tauri-plugin-autostart`), customizable global Quick Add shortcut (`Alt+Shift+T`), always-on-top mode, quiet hours, and native notifications across Windows, Linux, and Android.
-- **Full Data Portability** — Export and import full JSON backups (Merge or Replace), or export tasks to Markdown (`.md`) and CSV (`.csv`).
+## Core Capabilities
 
----
+- **Multilingual Natural-Language Quick Add**: Parses inline dates, times, `#project` / `#tags`, and `!1`–`!4` priority tokens across 7 languages (`EN`, `RU`, `AZ`, `TR`, `FR`, `DE`, `ES`).
+- **Multiple Task Perspectives**: List view with subtasks, Markdown notes, and recurring schedules (`daily`, `weekdays`, `weekly`, `monthly`, `yearly`), plus drag-and-drop Kanban board, 4-quadrant Eisenhower Matrix, and day/week timeblocking calendar.
+- **Command Palette, Bulk Actions & Global Undo**: Keyboard-driven `Ctrl+K` Command Palette for search and actions, `Ctrl/Shift+Click` (or mobile long-press) multi-select toolbar, right-click context menus, Zen Mode (`Shift+F`), and `Ctrl+Z` action undo reconciled with the sync queue.
+- **Task-Linked Pomodoro & Procedural Audio**: Focus timer tracking minutes per task alongside a zero-asset Web Audio API ambient noise synthesizer (*Rain*, *Brown Noise*, *White Noise*, *Muffled Café*).
+- **Habits & Activity Heatmap**: Daily habit streaks, 30-day completion grids, and multi-month GitHub-style productivity heatmaps.
+- **Offline-First Storage & Optional Cloud Sync**: Full local-only operation out of the box, with background IndexedDB mutation queuing and real-time multi-device sync when connected to Supabase.
+- **Data Portability**: Full JSON backup export/import (merge or replace), plus structured Markdown (`.md`) and RFC-4180 CSV (`.csv`) task exports.
 
-## Tech Stack
+## Architecture
 
-| Layer | Technology |
-| :--- | :--- |
-| **Frontend** | React 19, TypeScript 5.8, Vite 6 |
-| **Styling & UI** | Tailwind CSS v4, Radix UI Primitives, Lucide Icons |
-| **State & Offline Storage** | Zustand 5, IndexedDB (`idb`) |
-| **Drag & Drop** | `@dnd-kit/core`, `@dnd-kit/sortable` |
-| **Cloud Backend** | Supabase (Auth, PostgreSQL, RLS, Realtime) |
-| **Native Packaging** | Tauri v2 (Rust — Windows `.exe`/`.msi`, Linux `.AppImage`/`.deb`, Android `.apk`) |
+```mermaid
+flowchart LR
+  subgraph Client["Frontend (React 19 + TypeScript)"]
+    UI["Views & Command Palette"]
+    Stores["Zustand State Stores"]
+    Audio["Procedural Web Audio Engine"]
+    NLP["Multilingual NLP Parser"]
+  end
 
----
+  subgraph Local["Local Persistence (WebView)"]
+    IDB[("IndexedDB Cache (idb)")]
+    Queue[("Coalesced Sync Queue")]
+  end
 
-## Architecture Overview
+  subgraph Tauri["Tauri 2 Native Shell (Rust)"]
+    Common["Shared Core & Notifications"]
+    Desktop["Desktop cfg: Tray, Global Shortcut, Autostart, Window State"]
+    Mobile["Android Target: Adaptive Icons, Cutout & Back Stack"]
+  end
 
-```text
-tmsg/
-├── src/
-│   ├── components/       # Modular UI views (tasks, kanban, matrix, calendar, pomodoro, habits, analytics, settings)
-│   ├── i18n/             # Strictly-typed localization dictionaries (EN, RU, AZ, TR, FR, DE, ES)
-│   ├── lib/              # NLP parser, procedural Web Audio engine, offline sync engine, notifications, backup exporters
-│   ├── stores/           # Zustand stores persisted to IndexedDB & localStorage zero-flash theme cache
-│   └── types/            # Shared TypeScript domain and database models
-├── src-tauri/            # Tauri v2 Rust core with strict cfg isolation for desktop plugins vs. Android
-├── scripts/              # Android manifest, display-cutout, and adaptive icon post-init configuration
-└── supabase/             # Idempotent PostgreSQL schema, RLS policies, and Realtime publication setup
+  subgraph Cloud["Optional Cloud Backend (Supabase)"]
+    Auth["Supabase Auth"]
+    PG[("PostgreSQL + Strict RLS")]
+    RT["Realtime Postgres Changes"]
+  end
+
+  UI --> NLP
+  UI --> Audio
+  UI <--> Stores
+  Stores <--> IDB
+  Stores --> Queue
+  Queue <-->|"Flush upserts / soft-deletes"| PG
+  RT -->|"Live row deltas"| Stores
+  Auth --> PG
+  UI <-->|"IPC invoke & events"| Common
+  Common --- Desktop
+  Common --- Mobile
 ```
 
----
+## Design Decisions & Trade-offs
 
-## Releases & Downloads
+1. **Tauri 2 instead of Electron**: Delegating rendering to the operating system's native WebView (`WebView2` on Windows, `WebKitGTK` on Linux, `Android WebView` on Android) keeps desktop installers small, lowers idle memory usage, and allows compiling desktop and Android packages from one Rust workspace. The trade-off is explicitly testing CSS and input behavior across three WebView engines.
+2. **Offline-first sync with deterministic queue coalescing**: User actions mutate Zustand state and write to IndexedDB immediately without waiting on network round-trips. Outgoing changes are enqueued under deterministic `table:recordId` keys so rapid edits to the same task coalesce into one upsert. Deletions use soft-delete timestamps (`deleted_at`) rather than hard `DELETE` statements so offline peers converge reliably. During reconciliation, pending local mutations flush before remote snapshots are pulled.
+3. **Compile-time `#[cfg]` isolation for desktop Rust plugins**: Desktop Tauri plugins (`tray-icon`, `tauri-plugin-global-shortcut`, `tauri-plugin-autostart`, `tauri-plugin-window-state`) do not compile for `aarch64-linux-android`. All desktop state, commands, and event handlers live inside a `#[cfg(not(any(target_os = "android", target_os = "ios")))]` module in [`src-tauri/src/lib.rs`](src-tauri/src/lib.rs) paired with platform-scoped permissions in [`src-tauri/capabilities/desktop.json`](src-tauri/capabilities/desktop.json). Window geometry persistence explicitly omits `StateFlags::VISIBLE` so hiding the window to the system tray never causes the next cold launch to start invisible.
+4. **Procedural Web Audio API synthesis over static audio assets**: Shipping loopable WAV/MP3 ambient tracks bloats desktop and mobile binaries and often introduces audible loop seams. `tmsg` synthesizes rain, brown/white noise, café murmur formants, and timer chimes directly via Web Audio API noise buffers, biquad filters, and low-frequency oscillators at zero asset cost.
+5. **Adapting a single React UI to native Desktop and Android ergonomics**: Rather than shipping a cramped desktop table on phones or oversized mobile controls on monitors, the layout switches interaction primitives by viewport and pointer capability. Desktop exposes right-click menus, `Ctrl+K` commands, `J`/`K` navigation, and 3-pane split views; mobile switches to a 5-slot bottom bar, thumb-reachable FAB, horizontal swipe actions with haptic feedback, pull-to-refresh, swipe-dismissible bottom sheets, and History API (`pushState`/`popstate`) interception so the Android system Back gesture closes active sheets/modals instead of exiting the app.
 
-Prebuilt native installers for **Windows** (`.exe`, `.msi`), **Linux** (`.AppImage`, `.deb`), and **Android** (`.apk`) are published automatically via GitHub Actions on every tagged release:
+## Known Limitations
 
-- **[Latest Releases (`v1.0.0`)](https://github.com/saidglyv/tmsg/releases)**
+- **Unsigned Windows binaries**: Release `.exe` and `.msi` installers are built on GitHub Actions without a paid Authenticode certificate, so Windows SmartScreen prompts for confirmation on first run.
+- **Android APK signing key**: When repository secrets `ANDROID_KEYSTORE_BASE64` and credentials are not configured, CI signs the universal APK with an ad-hoc keystore. Updating across separately signed builds on Android requires configuring a persistent keystore secret or reinstalling the app.
+- **No native home-screen widgets yet**: Android home-screen widgets and bidirectional external calendar sync (CalDAV / Google Calendar) are not currently implemented.
 
----
-
-## Local Development
+## Local Development & Self-Hosting
 
 ### Prerequisites
 
 - **Node.js** 22+ and **npm**
-- **Rust** stable toolchain (required only for native Tauri desktop/Android builds)
+- **Rust** stable toolchain + platform WebView dependencies (required only for native `tauri` desktop/Android builds; see [Tauri v2 prerequisites](https://v2.tauri.app/start/prerequisites/))
 
-### 1. Install dependencies
+### 1. Install and verify
 
 ```bash
 npm install
+npm run check   # runs tsc --noEmit, eslint, and vitest unit tests
 ```
 
-### 2. Configure environment (optional for cloud sync)
+### 2. Optional Supabase cloud setup
 
-**tmsg** runs out of the box in offline local mode. To enable Supabase cloud authentication and real-time sync:
+`tmsg` works immediately in **Local-only mode** with no backend configuration. To self-host cloud sync:
 
-1. Copy `.env.example` to `.env.local`:
+1. Create a Supabase project and execute [`supabase/schema.sql`](supabase/schema.sql) in the SQL Editor (idempotent schema, RLS policies, and Realtime publication).
+2. Copy `.env.example` to `.env.local` and set your project URL and publishable anonymous key:
    ```bash
    cp .env.example .env.local
    ```
-2. Apply [`supabase/schema.sql`](supabase/schema.sql) in your Supabase SQL Editor.
-3. Set `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` in `.env.local`.
 
-### 3. Run in development
+### 3. Run and build
 
 ```bash
-# Web development server
+# Start browser dev server (http://localhost:1420)
 npm run dev
 
-# Native desktop window (Tauri v2)
+# Run unit tests in watch mode
+npm run test:watch
+
+# Launch native Tauri desktop app in development
 npm run tauri:dev
-```
 
-### 4. Production checks & builds
-
-```bash
-# Type-check and build frontend bundle
-npx tsc --noEmit
-npm run build
-
-# Build native desktop installer
+# Build production desktop bundles (.exe/.msi on Windows, .AppImage/.deb on Linux)
 npm run tauri:build
 
-# Initialize & build Android APK (requires Android SDK + NDK)
+# Initialize and build Android universal APK (requires Android SDK + NDK 27)
 npm run tauri:android:init
 npm run tauri:android:build
 ```
 
----
+## Security & License
 
-## License
+See [`SECURITY.md`](SECURITY.md) for details on the Supabase RLS isolation model, local cache storage, and vulnerability disclosure.
 
-Copyright © saidglyv. All rights reserved.
+Licensed under the [MIT License](LICENSE).
