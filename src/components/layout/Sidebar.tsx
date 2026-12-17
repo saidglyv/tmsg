@@ -44,6 +44,7 @@ import { addDaysISO, getTodayISO } from '@/lib/date-utils'
 import { isDesktopTauri } from '@/lib/tauri-runtime'
 import { resolveEffectiveDark } from '@/lib/theme-engine'
 import { cn } from '@/lib/utils'
+import { useContextMenuStore } from '@/stores/useContextMenuStore'
 import { useFocusStore } from '@/stores/useFocusStore'
 import { useSettingsStore } from '@/stores/useSettingsStore'
 import { useTaskStore } from '@/stores/useTaskStore'
@@ -64,6 +65,7 @@ export function Sidebar({ className, onNavigate }: SidebarProps) {
   const setActiveSection = useTaskStore((s) => s.setActiveSection)
   const setSearchOpen = useTaskStore((s) => s.setSearchOpen)
   const deleteProject = useTaskStore((s) => s.deleteProject)
+  const openProjectMenu = useContextMenuStore((s) => s.openProjectMenu)
   const timerRunning = useFocusStore((s) => s.isRunning)
 
   const themeMode = useSettingsStore((s) => s.cloud.themeMode)
@@ -407,6 +409,13 @@ export function Sidebar({ className, onNavigate }: SidebarProps) {
               return (
                 <div
                   key={project.id}
+                  onContextMenu={(e) => {
+                    e.preventDefault()
+                    openProjectMenu(project, e.clientX, e.clientY, {
+                      onEdit: openEditProject,
+                      onDelete: requestDeleteProject,
+                    })
+                  }}
                   className={cn(
                     'group flex items-center rounded-lg transition-colors',
                     isActive

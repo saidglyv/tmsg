@@ -38,7 +38,9 @@ import {
   isOverdue,
   isToday,
 } from '@/lib/date-utils'
+import { useShouldReduceMotion } from '@/lib/use-reduced-motion'
 import { cn } from '@/lib/utils'
+import { useContextMenuStore } from '@/stores/useContextMenuStore'
 import { useSettingsStore } from '@/stores/useSettingsStore'
 import { useTaskStore } from '@/stores/useTaskStore'
 import type { Project, Task, TaskStatus } from '@/types'
@@ -61,6 +63,7 @@ function KanbanCard({
   onMoveStatus,
 }: KanbanCardProps) {
   const { t, language } = useTranslation()
+  const openTaskMenu = useContextMenuStore((s) => s.openTaskMenu)
   const { attributes, listeners, setNodeRef, isDragging } = useDraggable({
     id: `kanban-card:${task.id}`,
     data: { taskId: task.id, currentStatus: task.status },
@@ -84,6 +87,10 @@ function KanbanCard({
       {...attributes}
       {...listeners}
       onClick={onSelect}
+      onContextMenu={(e) => {
+        e.preventDefault()
+        openTaskMenu(task, e.clientX, e.clientY)
+      }}
       className={cn(
         'group relative cursor-grab rounded-xl border bg-card p-3 text-left shadow-xs transition-all active:cursor-grabbing',
         isSelected
@@ -337,6 +344,7 @@ export function KanbanBoard({
   showProjectBadges,
 }: KanbanBoardProps) {
   const { t } = useTranslation()
+  const reduceMotion = useShouldReduceMotion()
   const activeView = useTaskStore((s) => s.activeView)
   const selectedTaskId = useTaskStore((s) => s.selectedTaskId)
   const selectTask = useTaskStore((s) => s.selectTask)
@@ -473,7 +481,12 @@ export function KanbanBoard({
 
       <DragOverlay dropAnimation={null}>
         {draggingTask && (
-          <div className="w-64 rounded-xl border border-primary/60 bg-popover p-3 shadow-2xl">
+          <div
+            className={cn(
+              'w-64 rounded-xl border border-primary/60 bg-popover p-3 shadow-2xl ring-1 ring-primary/25',
+              !reduceMotion && 'scale-[1.03] -rotate-[0.75deg] transition-transform'
+            )}
+          >
             <p className="truncate text-xs font-semibold text-foreground">
               {draggingTask.title}
             </p>

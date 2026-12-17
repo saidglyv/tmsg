@@ -9,9 +9,15 @@ mod desktop {
     };
     use tauri_plugin_autostart::{MacosLauncher, ManagerExt as AutostartExt};
     use tauri_plugin_global_shortcut::{GlobalShortcutExt, ShortcutState};
+    use tauri_plugin_window_state::{AppHandleExt as WindowStateExt, StateFlags};
 
     pub const QUICK_ADD_EVENT: &str = "tmsg://quick-add";
     const DEFAULT_SHORTCUT: &str = "Alt+Shift+T";
+
+    pub fn tracked_window_state_flags() -> StateFlags {
+        // Exclude VISIBLE so closing to the system tray never persists a hidden window across restarts.
+        StateFlags::SIZE | StateFlags::POSITION | StateFlags::MAXIMIZED | StateFlags::FULLSCREEN
+    }
 
     #[derive(Debug, Clone, Serialize, Deserialize)]
     #[serde(default)]
@@ -102,7 +108,10 @@ mod desktop {
                     show_and_focus_main_window(app_handle);
                     let _ = app_handle.emit(QUICK_ADD_EVENT, ());
                 }
-                "quit" => app_handle.exit(0),
+                "quit" => {
+                    let _ = app_handle.save_window_state(tracked_window_state_flags());
+                    app_handle.exit(0);
+                }
                 _ => {}
             })
             .on_tray_icon_event(|tray, event| {
@@ -166,6 +175,7 @@ mod desktop {
                     .unwrap_or(true);
 
                 if close_to_tray {
+                    let _ = window.app_handle().save_window_state(tracked_window_state_flags());
                     api.prevent_close();
                     let _ = window.hide();
                 }
@@ -305,6 +315,11 @@ pub fn run() {
 
     #[cfg(not(any(target_os = "android", target_os = "ios")))]
     let builder = builder
+        .plugin(
+            tauri_plugin_window_state::Builder::default()
+                .with_state_flags(desktop::tracked_window_state_flags())
+                .build(),
+        )
         .invoke_handler(tauri::generate_handler![
             desktop::desktop_get_status,
             desktop::desktop_set_autostart,

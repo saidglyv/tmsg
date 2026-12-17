@@ -1,4 +1,4 @@
-import { useMemo, useState, type RefObject } from 'react'
+import { useMemo, useRef, useState, type RefObject } from 'react'
 import {
   DndContext,
   KeyboardSensor,
@@ -13,6 +13,7 @@ import {
   sortableKeyboardCoordinates,
   verticalListSortingStrategy,
 } from '@dnd-kit/sortable'
+import { AnimatePresence } from 'framer-motion'
 import {
   CalendarDays,
   CheckCircle2,
@@ -21,20 +22,26 @@ import {
   Inbox,
   Kanban,
   List,
+  Maximize2,
   Menu,
+  Minimize2,
   Plus,
+  RefreshCw,
   Search,
   Sun,
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { EmptyState } from '@/components/ui/empty-state'
 import { KanbanSkeleton, TaskListSkeleton } from '@/components/ui/skeleton'
+import { BulkActionBar } from '@/components/tasks/BulkActionBar'
 import { KanbanBoard } from '@/components/tasks/KanbanBoard'
 import { QuickAddTask } from '@/components/tasks/QuickAddTask'
 import { TaskItem } from '@/components/tasks/TaskItem'
 import { useTranslation } from '@/i18n/useTranslation'
 import { PROJECT_ICONS } from '@/lib/constants'
 import { addDaysISO, getTodayISO } from '@/lib/date-utils'
+import { triggerHaptic } from '@/lib/haptics'
+import { syncEngine } from '@/lib/sync-engine'
 import { cn } from '@/lib/utils'
 import { useSettingsStore } from '@/stores/useSettingsStore'
 import { useSyncStore } from '@/stores/useSyncStore'
@@ -45,6 +52,8 @@ interface TaskListPanelProps {
   quickAddRef: RefObject<HTMLInputElement | null>
 }
 
+const PTR_TRIGGER_PX = 54
+
 export function TaskListPanel({ quickAddRef }: TaskListPanelProps) {
   const { t } = useTranslation()
   const tasks = useTaskStore((s) => s.tasks)
@@ -53,22 +62,36 @@ export function TaskListPanel({ quickAddRef }: TaskListPanelProps) {
   const taskLayoutMode = useTaskStore((s) => s.taskLayoutMode)
   const setTaskLayoutMode = useTaskStore((s) => s.setTaskLayoutMode)
   const selectedTaskId = useTaskStore((s) => s.selectedTaskId)
+  const selectedTaskIds = useTaskStore((s) => s.selectedTaskIds)
   const selectTask = useTaskStore((s) => s.selectTask)
+  const toggleTaskSelection = useTaskStore((s) => s.toggleTaskSelection)
   const toggleTaskComplete = useTaskStore((s) => s.toggleTaskComplete)
   const reorderTasks = useTaskStore((s) => s.reorderTasks)
   const loadSampleTasks = useTaskStore((s) => s.loadSampleTasks)
   const hasHydrated = useTaskStore((s) => s.hasHydrated)
+  const isZenMode = useTaskStore((s) => s.isZenMode)
+  const toggleZenMode = useTaskStore((s) => s.toggleZenMode)
   const setSidebarOpen = useTaskStore((s) => s.setSidebarOpen)
   const setSearchOpen = useTaskStore((s) => s.setSearchOpen)
 
   const syncStatus = useSyncStore((s) => s.status)
   const lastSyncedAt = useSyncStore((s) => s.lastSyncedAt)
   const completedTasksDisplay = useSettingsStore((s) => s.cloud.completedTasksDisplay)
+  const shortcuts = useSettingsStore((s) => s.cloud.shortcuts)
+
+  const [showCompletedInList, setShowCompletedInList] = useState(false)
+  const [pullDistance, setPullDistance] = useState(0)
+  const [isRefreshing, setIsRefreshing] = useState(false)
+  const scrollRef = useRef<HTMLDivElement | null>(null)
+  const ptrTouchRef = useRef<{
+    startY: number
+    startX: number
+    active: boolean
+    crossed: boolean
+  }>({ startY: 0, startX: 0, active: false, crossed: false })
 
   const isInitialLoading =
     !hasHydrated || (syncStatus === 'syncing' && lastSyncedAt === null && tasks.length === 0)
-
-  const [showCompletedInList, setShowCompletedInList] = useState(false)
 
   const projectMap = useMemo(() => {
     const map = new Map<string, Project>()
@@ -105,21 +128,21 @@ export function TaskListPanel({ quickAddRef }: TaskListPanelProps) {
       case 'today':
         return {
           title: t.nav.today,
-          color: '#fbbf24',
+          color: '#e09a2b',
           Icon: Sun,
           showProjectBadges: true,
         }
       case 'next7':
         return {
           title: t.nav.next7,
-          color: '#818cf8',
+          color: '#7c63e6',
           Icon: CalendarDays,
           showProjectBadges: true,
         }
       case 'completed':
         return {
           title: t.nav.completed,
-          color: '#34d399',
+          color: '#1f9d73',
           Icon: CheckCircle2,
           showProjectBadges: true,
         }
@@ -127,7 +150,7 @@ export function TaskListPanel({ quickAddRef }: TaskListPanelProps) {
       default:
         return {
           title: t.nav.inbox,
-          color: '#38bdf8',
+          color: '#3898ec',
           Icon: Inbox,
           showProjectBadges: false,
         }
@@ -181,23 +204,90 @@ export function TaskListPanel({ quickAddRef }: TaskListPanelProps) {
     return { activeTasks: active, completedTasks: completed, scopedTasks: allScoped }
   }, [tasks, activeView])
 
+  const isCompletedView = activeView.type === 'smart' && activeView.id === 'completed'
+  const orderedVisibleIds = useMemo(
+    () =>
+      isCompletedView
+        ? completedTasks.map((t) => t.id)
+        : activeTasks.map((t) => t.id),
+    [isCompletedView, completedTasks, activeTasks]
+  )
+  const selectedSet = useMemo(() => new Set(selectedTaskIds), [selectedTaskIds])
+  const selectionModeActive = selectedTaskIds.length > 0
+
   const handleDragEnd = (event: DragEndEvent) => {
     const { active, over } = event
     if (!over || active.id === over.id) return
     reorderTasks(String(active.id), String(over.id))
   }
 
-  const isCompletedView = activeView.type === 'smart' && activeView.id === 'completed'
+  const handlePtrTouchStart = (e: React.TouchEvent) => {
+    if (isRefreshing || taskLayoutMode === 'kanban' || e.touches.length !== 1) return
+    const el = scrollRef.current
+    if (!el || el.scrollTop > 0) return
+    ptrTouchRef.current = {
+      startY: e.touches[0].clientY,
+      startX: e.touches[0].clientX,
+      active: true,
+      crossed: false,
+    }
+  }
+
+  const handlePtrTouchMove = (e: React.TouchEvent) => {
+    const ptr = ptrTouchRef.current
+    if (!ptr.active || e.touches.length !== 1) return
+    const el = scrollRef.current
+    if (!el || el.scrollTop > 0) {
+      ptr.active = false
+      setPullDistance(0)
+      return
+    }
+    const dy = e.touches[0].clientY - ptr.startY
+    const dx = e.touches[0].clientX - ptr.startX
+    if (dy <= 0 || Math.abs(dx) > dy) {
+      if (pullDistance !== 0) setPullDistance(0)
+      return
+    }
+    const damped = Math.min(82, dy * 0.44)
+    setPullDistance(damped)
+    const nowCrossed = damped >= PTR_TRIGGER_PX
+    if (nowCrossed && !ptr.crossed) {
+      ptr.crossed = true
+      triggerHaptic(10)
+    } else if (!nowCrossed && ptr.crossed) {
+      ptr.crossed = false
+    }
+  }
+
+  const handlePtrTouchEnd = () => {
+    const ptr = ptrTouchRef.current
+    if (!ptr.active) return
+    ptr.active = false
+    if (pullDistance >= PTR_TRIGGER_PX && !isRefreshing) {
+      setIsRefreshing(true)
+      setPullDistance(44)
+      const minWait = new Promise<void>((resolve) => {
+        window.setTimeout(resolve, 420)
+      })
+      void Promise.all([syncEngine.syncNow().catch(() => {}), minWait]).finally(() => {
+        setIsRefreshing(false)
+        setPullDistance(0)
+      })
+    } else {
+      setPullDistance(0)
+    }
+  }
+
   const HeaderIcon = headerInfo.Icon
 
   return (
-    <section className="flex h-full min-w-0 flex-1 flex-col bg-background">
+    <section className="relative flex h-full min-w-0 flex-1 flex-col bg-background">
       <header className="flex h-[52px] shrink-0 items-center justify-between gap-2 border-b border-border/80 px-4 sm:px-5">
         <div className="flex min-w-0 items-center gap-2.5">
           <Button
             variant="ghost"
             size="icon-sm"
-            className="md:hidden"
+            className="min-h-[40px] min-w-[40px] md:hidden"
             onClick={() => setSidebarOpen(true)}
             aria-label="Menu"
           >
@@ -213,7 +303,6 @@ export function TaskListPanel({ quickAddRef }: TaskListPanelProps) {
         </div>
 
         <div className="flex items-center gap-1.5">
-          {/* List / Kanban Switcher */}
           {!isCompletedView && (
             <div className="inline-flex rounded-lg border border-border bg-card p-0.5">
               <button
@@ -246,23 +335,69 @@ export function TaskListPanel({ quickAddRef }: TaskListPanelProps) {
           )}
 
           <Button
+            variant={isZenMode ? 'secondary' : 'ghost'}
+            size="icon-sm"
+            onClick={toggleZenMode}
+            title={`${isZenMode ? t.nav.exitZen : t.nav.zenMode} (${shortcuts.toggleZen})`}
+            aria-label={isZenMode ? t.nav.exitZen : t.nav.zenMode}
+            className="hidden md:inline-flex"
+          >
+            {isZenMode ? (
+              <Minimize2 className="h-3.5 w-3.5 text-primary" />
+            ) : (
+              <Maximize2 className="h-3.5 w-3.5 text-muted-foreground" />
+            )}
+          </Button>
+
+          <Button
             variant="ghost"
             size="icon-sm"
-            className="md:hidden"
+            className="min-h-[40px] min-w-[40px] md:hidden"
             onClick={() => setSearchOpen(true)}
             aria-label={t.common.search}
           >
-            <Search className="h-4 w-4 text-muted-foreground" />
+            <Search className="h-4.5 w-4.5 text-muted-foreground" />
           </Button>
         </div>
       </header>
 
-      {/* Quick Add Bar */}
       <div className="shrink-0 px-4 pt-3 pb-2 sm:px-5">
         <QuickAddTask inputRef={quickAddRef} />
       </div>
 
-      <div className="flex-1 overflow-y-auto px-3 pb-6 pt-1 sm:px-4">
+      {/* Pull-to-Refresh Indicator */}
+      {(pullDistance > 6 || isRefreshing) && (
+        <div
+          style={{ height: `${Math.max(isRefreshing ? 36 : 0, pullDistance)}px` }}
+          className="flex shrink-0 items-center justify-center overflow-hidden text-xs text-muted-foreground transition-[height] duration-150"
+        >
+          <span className="inline-flex items-center gap-1.5 rounded-full border border-border/80 bg-card px-3 py-1 text-[11px] font-medium shadow-2xs">
+            <RefreshCw
+              className={cn(
+                'h-3 w-3 text-primary transition-transform',
+                isRefreshing && 'animate-spin',
+                !isRefreshing && pullDistance >= PTR_TRIGGER_PX && 'rotate-180'
+              )}
+            />
+            <span>
+              {isRefreshing
+                ? t.tasks.refreshing
+                : pullDistance >= PTR_TRIGGER_PX
+                  ? t.tasks.releaseToRefresh
+                  : t.tasks.pullToRefresh}
+            </span>
+          </span>
+        </div>
+      )}
+
+      <div
+        ref={scrollRef}
+        onTouchStart={handlePtrTouchStart}
+        onTouchMove={handlePtrTouchMove}
+        onTouchEnd={handlePtrTouchEnd}
+        onTouchCancel={handlePtrTouchEnd}
+        className="flex-1 overflow-y-auto px-3 pb-24 pt-1 sm:px-4 md:pb-8"
+      >
         {isInitialLoading ? (
           !isCompletedView && taskLayoutMode === 'kanban' ? (
             <KanbanSkeleton />
@@ -284,18 +419,25 @@ export function TaskListPanel({ quickAddRef }: TaskListPanelProps) {
             />
           ) : (
             <div className="density-task-list">
-              {completedTasks.map((task) => (
-                <TaskItem
-                  key={task.id}
-                  task={task}
-                  project={task.project_id ? (projectMap.get(task.project_id) ?? null) : null}
-                  showProjectBadge={true}
-                  isSelected={selectedTaskId === task.id}
-                  draggable={false}
-                  onSelect={() => selectTask(task.id)}
-                  onToggleComplete={() => toggleTaskComplete(task.id)}
-                />
-              ))}
+              <AnimatePresence initial={false}>
+                {completedTasks.map((task) => (
+                  <TaskItem
+                    key={task.id}
+                    task={task}
+                    project={task.project_id ? (projectMap.get(task.project_id) ?? null) : null}
+                    showProjectBadge={true}
+                    isSelected={selectedTaskId === task.id}
+                    isMultiSelected={selectedSet.has(task.id)}
+                    selectionModeActive={selectionModeActive}
+                    draggable={false}
+                    onSelect={() => selectTask(task.id)}
+                    onToggleMultiSelect={(shiftKey) =>
+                      toggleTaskSelection(task.id, orderedVisibleIds, shiftKey)
+                    }
+                    onToggleComplete={() => toggleTaskComplete(task.id)}
+                  />
+                ))}
+              </AnimatePresence>
             </div>
           )
         ) : (
@@ -341,20 +483,27 @@ export function TaskListPanel({ quickAddRef }: TaskListPanelProps) {
                   strategy={verticalListSortingStrategy}
                 >
                   <div className="density-task-list">
-                    {activeTasks.map((task) => (
-                      <TaskItem
-                        key={task.id}
-                        task={task}
-                        project={
-                          task.project_id ? (projectMap.get(task.project_id) ?? null) : null
-                        }
-                        showProjectBadge={headerInfo.showProjectBadges}
-                        isSelected={selectedTaskId === task.id}
-                        draggable={true}
-                        onSelect={() => selectTask(task.id)}
-                        onToggleComplete={() => toggleTaskComplete(task.id)}
-                      />
-                    ))}
+                    <AnimatePresence initial={false}>
+                      {activeTasks.map((task) => (
+                        <TaskItem
+                          key={task.id}
+                          task={task}
+                          project={
+                            task.project_id ? (projectMap.get(task.project_id) ?? null) : null
+                          }
+                          showProjectBadge={headerInfo.showProjectBadges}
+                          isSelected={selectedTaskId === task.id}
+                          isMultiSelected={selectedSet.has(task.id)}
+                          selectionModeActive={selectionModeActive}
+                          draggable={true}
+                          onSelect={() => selectTask(task.id)}
+                          onToggleMultiSelect={(shiftKey) =>
+                            toggleTaskSelection(task.id, orderedVisibleIds, shiftKey)
+                          }
+                          onToggleComplete={() => toggleTaskComplete(task.id)}
+                        />
+                      ))}
+                    </AnimatePresence>
                   </div>
                 </SortableContext>
               </DndContext>
@@ -373,27 +522,34 @@ export function TaskListPanel({ quickAddRef }: TaskListPanelProps) {
                     <ChevronRight className="h-3.5 w-3.5" />
                   )}
                   <span>{t.tasks.completedSection}</span>
-                  <span className="rounded-full bg-muted px-1.5 py-0.2 text-[11px] tabular-nums">
+                  <span className="rounded-md bg-muted px-1.5 py-0.2 text-[11px] tabular-nums">
                     {completedTasks.length}
                   </span>
                 </button>
 
                 {showCompletedInList && (
                   <div className="density-task-list opacity-80">
-                    {completedTasks.map((task) => (
-                      <TaskItem
-                        key={task.id}
-                        task={task}
-                        project={
-                          task.project_id ? (projectMap.get(task.project_id) ?? null) : null
-                        }
-                        showProjectBadge={headerInfo.showProjectBadges}
-                        isSelected={selectedTaskId === task.id}
-                        draggable={false}
-                        onSelect={() => selectTask(task.id)}
-                        onToggleComplete={() => toggleTaskComplete(task.id)}
-                      />
-                    ))}
+                    <AnimatePresence initial={false}>
+                      {completedTasks.map((task) => (
+                        <TaskItem
+                          key={task.id}
+                          task={task}
+                          project={
+                            task.project_id ? (projectMap.get(task.project_id) ?? null) : null
+                          }
+                          showProjectBadge={headerInfo.showProjectBadges}
+                          isSelected={selectedTaskId === task.id}
+                          isMultiSelected={selectedSet.has(task.id)}
+                          selectionModeActive={selectionModeActive}
+                          draggable={false}
+                          onSelect={() => selectTask(task.id)}
+                          onToggleMultiSelect={(shiftKey) =>
+                            toggleTaskSelection(task.id, orderedVisibleIds, shiftKey)
+                          }
+                          onToggleComplete={() => toggleTaskComplete(task.id)}
+                        />
+                      ))}
+                    </AnimatePresence>
                   </div>
                 )}
               </div>
@@ -401,6 +557,8 @@ export function TaskListPanel({ quickAddRef }: TaskListPanelProps) {
           </div>
         )}
       </div>
+
+      <BulkActionBar visibleTaskIds={orderedVisibleIds} />
     </section>
   )
 }

@@ -1,14 +1,8 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Button } from '@/components/ui/button'
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog'
+import { DialogFooter } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
+import { ResponsiveModal } from '@/components/ui/responsive-modal'
 import { useTranslation } from '@/i18n/useTranslation'
 import { HABIT_ICONS, PROJECT_COLORS, getHabitIconList } from '@/lib/constants'
 import { cn } from '@/lib/utils'
@@ -78,14 +72,13 @@ export function HabitDialog({ open, onOpenChange, habit }: HabitDialogProps) {
   }
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-md">
-        <DialogHeader>
-          <DialogTitle>{habit ? t.habits.editHabit : t.habits.newHabit}</DialogTitle>
-          <DialogDescription>{t.habits.habitDialogDesc}</DialogDescription>
-        </DialogHeader>
-
-        <form onSubmit={handleSubmit} className="space-y-4">
+    <ResponsiveModal
+      open={open}
+      onOpenChange={onOpenChange}
+      title={habit ? t.habits.editHabit : t.habits.newHabit}
+      description={t.habits.habitDialogDesc}
+    >
+      <form onSubmit={handleSubmit} className="space-y-4">
           <div className="space-y-1.5">
             <label htmlFor="habit-name" className="text-xs font-medium text-muted-foreground">
               {t.habits.nameLabel}
@@ -196,7 +189,6 @@ export function HabitDialog({ open, onOpenChange, habit }: HabitDialogProps) {
             </Button>
           </DialogFooter>
         </form>
-      </DialogContent>
-    </Dialog>
+    </ResponsiveModal>
   )
 }

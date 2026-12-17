@@ -1,11 +1,15 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef } from 'react'
+import { AnimatePresence, MotionConfig, motion } from 'framer-motion'
+import { Minimize2 } from 'lucide-react'
 import { AnalyticsView } from '@/components/analytics/AnalyticsView'
 import { AuthScreen } from '@/components/auth/AuthScreen'
 import { CalendarView } from '@/components/calendar/CalendarView'
 import { HabitsView } from '@/components/habits/HabitsView'
 import { AppSplashScreen } from '@/components/layout/AppSplashScreen'
 import { MobileBottomNav } from '@/components/layout/MobileBottomNav'
+import { MobileQuickAddSheet } from '@/components/layout/MobileQuickAddSheet'
 import { Sidebar } from '@/components/layout/Sidebar'
+import { UpdateBanner } from '@/components/layout/UpdateBanner'
 import { EisenhowerView } from '@/components/matrix/EisenhowerView'
 import { MiniTimerIndicator } from '@/components/pomodoro/MiniTimerIndicator'
 import { PomodoroView } from '@/components/pomodoro/PomodoroView'
@@ -13,7 +17,10 @@ import { GlobalSearchModal } from '@/components/search/GlobalSearchModal'
 import { SettingsModal } from '@/components/settings/SettingsModal'
 import { TaskDetailPanel } from '@/components/tasks/TaskDetailPanel'
 import { TaskListPanel } from '@/components/tasks/TaskListPanel'
+import { GlobalContextMenu } from '@/components/ui/global-context-menu'
+import { useIsMobileViewport } from '@/components/ui/responsive-modal'
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from '@/components/ui/sheet'
+import { UndoToast } from '@/components/ui/undo-toast'
 import { useTranslation } from '@/i18n/useTranslation'
 import { getPomodoroModeLabels } from '@/lib/constants'
 import { addDaysISO, formatTimerClock, getTodayISO } from '@/lib/date-utils'
@@ -23,10 +30,15 @@ import { bootstrapSync } from '@/lib/sync-bootstrap'
 import { startTaskReminderScheduler } from '@/lib/task-reminders'
 import { isTauriRuntime, subscribeDesktopQuickAdd } from '@/lib/tauri-runtime'
 import { applyAppearanceToDocument } from '@/lib/theme-engine'
+import { useUpdateStore } from '@/lib/update-checker'
+import { useBackNavigation } from '@/lib/use-back-navigation'
+import { useShouldReduceMotion } from '@/lib/use-reduced-motion'
+import { useContextMenuStore } from '@/stores/useContextMenuStore'
 import { useFocusStore } from '@/stores/useFocusStore'
 import { useSettingsStore } from '@/stores/useSettingsStore'
 import { useSyncStore } from '@/stores/useSyncStore'
 import { useTaskStore } from '@/stores/useTaskStore'
+import { useUndoStore } from '@/stores/useUndoStore'
 import type { Priority, Task } from '@/types'
 
 function isEditableElement(target: EventTarget | null): boolean {
@@ -38,30 +50,18 @@ function isEditableElement(target: EventTarget | null): boolean {
   return target.isContentEditable
 }
 
-function useIsMobile(): boolean {
-  const [isMobile, setIsMobile] = useState<boolean>(() => {
-    if (typeof window === 'undefined') return false
-    return window.matchMedia('(max-width: 767px)').matches
-  })
-
-  useEffect(() => {
-    const mq = window.matchMedia('(max-width: 767px)')
-    const onChange = (e: MediaQueryListEvent) => setIsMobile(e.matches)
-    setIsMobile(mq.matches)
-    mq.addEventListener('change', onChange)
-    return () => mq.removeEventListener('change', onChange)
-  }, [])
-
-  return isMobile
-}
-
 export function App() {
   const { t } = useTranslation()
+  const reduceMotion = useShouldReduceMotion()
+  const isMobile = useIsMobileViewport()
+
   const tasks = useTaskStore((s) => s.tasks)
   const activeView = useTaskStore((s) => s.activeView)
   const taskLayoutMode = useTaskStore((s) => s.taskLayoutMode)
   const selectedTaskId = useTaskStore((s) => s.selectedTaskId)
+  const selectedTaskIds = useTaskStore((s) => s.selectedTaskIds)
   const selectTask = useTaskStore((s) => s.selectTask)
+  const clearTaskSelection = useTaskStore((s) => s.clearTaskSelection)
   const activeSection = useTaskStore((s) => s.activeSection)
   const setActiveSection = useTaskStore((s) => s.setActiveSection)
   const setActiveView = useTaskStore((s) => s.setActiveView)
@@ -73,21 +73,30 @@ export function App() {
   const setSearchOpen = useTaskStore((s) => s.setSearchOpen)
   const isSidebarOpen = useTaskStore((s) => s.isSidebarOpen)
   const setSidebarOpen = useTaskStore((s) => s.setSidebarOpen)
+  const isZenMode = useTaskStore((s) => s.isZenMode)
+  const setZenMode = useTaskStore((s) => s.setZenMode)
+  const toggleZenMode = useTaskStore((s) => s.toggleZenMode)
+  const isMobileQuickAddOpen = useTaskStore((s) => s.isMobileQuickAddOpen)
+  const setMobileQuickAddOpen = useTaskStore((s) => s.setMobileQuickAddOpen)
+  const isMobileMoreOpen = useTaskStore((s) => s.isMobileMoreOpen)
+  const setMobileMoreOpen = useTaskStore((s) => s.setMobileMoreOpen)
 
-  // Settings & Customization
   const cloudSettings = useSettingsStore((s) => s.cloud)
   const isSettingsOpen = useSettingsStore((s) => s.isSettingsOpen)
   const openSettings = useSettingsStore((s) => s.openSettings)
   const setSettingsOpen = useSettingsStore((s) => s.setSettingsOpen)
 
-  // Auth & offline sync state
   const user = useSyncStore((s) => s.user)
   const authInitialized = useSyncStore((s) => s.authInitialized)
   const localOnlyMode = useSyncStore((s) => s.localOnlyMode)
   const showAuthModal = useSyncStore((s) => s.showAuthModal)
   const setShowAuthModal = useSyncStore((s) => s.setShowAuthModal)
 
-  // Apply appearance & theme engine immediately and listen for OS system theme changes
+  const contextMenuTarget = useContextMenuStore((s) => s.target)
+  const closeContextMenu = useContextMenuStore((s) => s.closeMenu)
+  const triggerUndo = useUndoStore((s) => s.triggerUndo)
+  const checkForUpdates = useUpdateStore((s) => s.checkForUpdates)
+
   useEffect(() => {
     applyAppearanceToDocument(cloudSettings)
     if (cloudSettings.themeMode !== 'system' || !window.matchMedia) return
@@ -97,7 +106,6 @@ export function App() {
     return () => mq.removeEventListener('change', onChange)
   }, [cloudSettings])
 
-  // Apply configured Startup View once on initial mount
   const startupAppliedRef = useRef(false)
   useEffect(() => {
     if (startupAppliedRef.current) return
@@ -125,7 +133,6 @@ export function App() {
     }
   }, [setActiveView, setTaskLayoutMode, setActiveSection, rolloverOverdueTasks])
 
-  // Guard active section if user disables that module in Settings
   useEffect(() => {
     if (activeSection === 'tasks') return
     if (!cloudSettings.enabledModules[activeSection]) {
@@ -133,13 +140,18 @@ export function App() {
     }
   }, [activeSection, cloudSettings.enabledModules, setActiveSection])
 
-  // Bootstrap Supabase auth, offline sync queue, and Realtime listeners
   useEffect(() => {
-    const cleanup = bootstrapSync()
-    return cleanup
+    return bootstrapSync()
   }, [])
 
-  // Global persistent Pomodoro ticker
+  // Unobtrusive daily release check (no-ops offline or if checked within 24h)
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      void checkForUpdates({ manual: false })
+    }, 2500)
+    return () => window.clearTimeout(timer)
+  }, [checkForUpdates])
+
   const isTimerRunning = useFocusStore((s) => s.isRunning)
   const timerMode = useFocusStore((s) => s.mode)
   const remainingSeconds = useFocusStore((s) => s.remainingSeconds)
@@ -159,7 +171,6 @@ export function App() {
     return () => window.clearInterval(interval)
   }, [isTimerRunning, linkedTaskTitle, tickTimer])
 
-  // Reflect running timer in document title
   useEffect(() => {
     if (isTimerRunning) {
       const modeShort = getPomodoroModeLabels(timerMode, t).shortLabel
@@ -169,7 +180,6 @@ export function App() {
     }
   }, [isTimerRunning, remainingSeconds, timerMode, t])
 
-  const isMobile = useIsMobile()
   const quickAddRef = useRef<HTMLInputElement | null>(null)
   const initialMobileClearedRef = useRef(false)
 
@@ -186,6 +196,11 @@ export function App() {
     setSearchOpen(false)
     setSidebarOpen(false)
     setSettingsOpen(false)
+    setMobileMoreOpen(false)
+    if (isMobile) {
+      setMobileQuickAddOpen(true)
+      return
+    }
     if (useTaskStore.getState().activeSection !== 'tasks') {
       setActiveSection('tasks')
     }
@@ -198,15 +213,21 @@ export function App() {
         }, 60)
       }
     })
-  }, [setActiveSection, setSearchOpen, setSidebarOpen, setSettingsOpen])
+  }, [
+    isMobile,
+    setActiveSection,
+    setMobileMoreOpen,
+    setMobileQuickAddOpen,
+    setSearchOpen,
+    setSidebarOpen,
+    setSettingsOpen,
+  ])
 
-  // Native desktop global shortcut listener (`tmsg://quick-add`)
   useEffect(() => {
     if (isAuthScreenVisible) return
     return subscribeDesktopQuickAdd(focusQuickAddInput)
   }, [isAuthScreenVisible, focusQuickAddInput])
 
-  // Local system notifications for task due times & morning digest
   useEffect(() => {
     if (isTauriRuntime()) {
       void ensureNotificationPermission()
@@ -214,7 +235,69 @@ export function App() {
     return startTaskReminderScheduler(() => useTaskStore.getState().tasks)
   }, [])
 
-  // Compute current visible active task list for Vim J/K navigation
+  const selectedTask = useMemo(
+    () => tasks.find((item) => item.id === selectedTaskId) ?? null,
+    [tasks, selectedTaskId]
+  )
+
+  // Android Hardware / Gesture Back button interception via History API
+  const hasBackLayer =
+    !isAuthScreenVisible &&
+    (contextMenuTarget !== null ||
+      isSearchOpen ||
+      isMobileQuickAddOpen ||
+      isMobileMoreOpen ||
+      isSettingsOpen ||
+      isSidebarOpen ||
+      (isMobile && activeSection === 'tasks' && selectedTask !== null) ||
+      selectedTaskIds.length > 0 ||
+      isZenMode ||
+      (isMobile && activeSection !== 'tasks'))
+
+  useBackNavigation(hasBackLayer, () => {
+    if (contextMenuTarget !== null) {
+      closeContextMenu()
+      return true
+    }
+    if (isSearchOpen) {
+      setSearchOpen(false)
+      return true
+    }
+    if (isMobileQuickAddOpen) {
+      setMobileQuickAddOpen(false)
+      return true
+    }
+    if (isMobileMoreOpen) {
+      setMobileMoreOpen(false)
+      return true
+    }
+    if (isSettingsOpen) {
+      setSettingsOpen(false)
+      return true
+    }
+    if (isSidebarOpen) {
+      setSidebarOpen(false)
+      return true
+    }
+    if (isMobile && activeSection === 'tasks' && selectedTask !== null) {
+      selectTask(null)
+      return true
+    }
+    if (selectedTaskIds.length > 0) {
+      clearTaskSelection()
+      return true
+    }
+    if (isZenMode) {
+      setZenMode(false)
+      return true
+    }
+    if (isMobile && activeSection !== 'tasks') {
+      setActiveSection('tasks')
+      return true
+    }
+    return false
+  })
+
   const visibleActiveTasks = useMemo<Task[]>(() => {
     const today = getTodayISO()
     const in7 = addDaysISO(6)
@@ -234,7 +317,6 @@ export function App() {
     })
   }, [tasks, activeView])
 
-  // Global & Vim-style keyboard shortcuts
   useEffect(() => {
     if (isAuthScreenVisible || isSettingsOpen) return
 
@@ -251,6 +333,31 @@ export function App() {
       if (matchesShortcut(e, sc.openSettings)) {
         e.preventDefault()
         openSettings()
+        return
+      }
+
+      if (e.key === 'Escape' && selectedTaskIds.length > 0 && !isSearchOpen) {
+        e.preventDefault()
+        clearTaskSelection()
+        return
+      }
+
+      if (
+        (e.ctrlKey || e.metaKey) &&
+        !e.shiftKey &&
+        !e.altKey &&
+        e.key.toLowerCase() === 'z' &&
+        !isEditableElement(e.target)
+      ) {
+        if (triggerUndo()) {
+          e.preventDefault()
+          return
+        }
+      }
+
+      if (matchesShortcut(e, sc.toggleZen) && !isEditableElement(e.target)) {
+        e.preventDefault()
+        toggleZenMode()
         return
       }
 
@@ -300,8 +407,13 @@ export function App() {
         return
       }
 
-      // Vim-style Task List Navigation (J/K, 1-4 priority, X/Space complete, / search)
-      if (cloudSettings.vimModeEnabled && activeSection === 'tasks' && !e.ctrlKey && !e.metaKey && !e.altKey) {
+      if (
+        cloudSettings.vimModeEnabled &&
+        activeSection === 'tasks' &&
+        !e.ctrlKey &&
+        !e.metaKey &&
+        !e.altKey
+      ) {
         const key = e.key.toLowerCase()
         if (key === '/') {
           e.preventDefault()
@@ -342,6 +454,7 @@ export function App() {
     isAuthScreenVisible,
     isSettingsOpen,
     isSearchOpen,
+    selectedTaskIds.length,
     cloudSettings.shortcuts,
     cloudSettings.enabledModules,
     cloudSettings.vimModeEnabled,
@@ -352,17 +465,15 @@ export function App() {
     focusQuickAddInput,
     setSearchOpen,
     openSettings,
+    clearTaskSelection,
+    triggerUndo,
+    toggleZenMode,
     setActiveSection,
     setTaskLayoutMode,
     selectTask,
     updateTask,
     toggleTaskComplete,
   ])
-
-  const selectedTask = useMemo(
-    () => tasks.find((item) => item.id === selectedTaskId) ?? null,
-    [tasks, selectedTaskId]
-  )
 
   if (!authInitialized) {
     return <AppSplashScreen label={t.common.loading} />
@@ -377,77 +488,119 @@ export function App() {
   }
 
   return (
-    <div className="safe-area-app flex h-dvh w-full flex-col overflow-hidden bg-background text-foreground md:flex-row">
-      {/* Desktop Column 1: Sidebar */}
-      <div className="hidden h-full w-[248px] shrink-0 border-r border-sidebar-border md:block lg:w-[264px]">
-        <Sidebar />
-      </div>
+    <MotionConfig reducedMotion={reduceMotion ? 'always' : 'never'}>
+      <div className="safe-area-app flex h-dvh w-full flex-col overflow-hidden bg-background text-foreground md:flex-row">
+        {/* Desktop Column 1: Sidebar (collapses smoothly in Zen Mode) */}
+        <AnimatePresence initial={false}>
+          {!isZenMode && (
+            <motion.div
+              key="desktop-sidebar"
+              initial={reduceMotion ? false : { width: 0, opacity: 0 }}
+              animate={{ width: 256, opacity: 1 }}
+              exit={reduceMotion ? { width: 0 } : { width: 0, opacity: 0 }}
+              transition={{ duration: reduceMotion ? 0 : 0.18, ease: [0.16, 1, 0.3, 1] }}
+              className="hidden h-full shrink-0 overflow-hidden border-r border-sidebar-border md:block"
+            >
+              <div className="h-full w-[256px]">
+                <Sidebar />
+              </div>
+            </motion.div>
+          )}
+        </AnimatePresence>
 
-      {/* Mobile Sidebar Drawer */}
-      <Sheet open={isMobile && isSidebarOpen} onOpenChange={setSidebarOpen}>
-        <SheetContent side="left" className="p-0">
-          <SheetTitle className="sr-only">{t.nav.projects}</SheetTitle>
-          <SheetDescription className="sr-only">{t.nav.tasks}</SheetDescription>
-          <Sidebar onNavigate={() => setSidebarOpen(false)} />
-        </SheetContent>
-      </Sheet>
+        {/* Mobile Sidebar Drawer */}
+        <Sheet open={isMobile && isSidebarOpen} onOpenChange={setSidebarOpen}>
+          <SheetContent side="left" className="p-0">
+            <SheetTitle className="sr-only">{t.nav.projects}</SheetTitle>
+            <SheetDescription className="sr-only">{t.nav.tasks}</SheetDescription>
+            <Sidebar onNavigate={() => setSidebarOpen(false)} />
+          </SheetContent>
+        </Sheet>
 
-      {/* Mobile Persistent Mini-Timer Strip */}
-      {isMobile && cloudSettings.enabledModules.pomodoro && activeSection !== 'pomodoro' && (
-        <MiniTimerIndicator compact />
-      )}
+        {/* Mobile Persistent Mini-Timer Strip */}
+        {isMobile && cloudSettings.enabledModules.pomodoro && activeSection !== 'pomodoro' && (
+          <MiniTimerIndicator compact />
+        )}
 
-      {/* Center Content Area */}
-      <main className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
-        {activeSection === 'tasks' && <TaskListPanel quickAddRef={quickAddRef} />}
-        {activeSection === 'calendar' && <CalendarView />}
-        {activeSection === 'pomodoro' && <PomodoroView />}
-        {activeSection === 'habits' && <HabitsView />}
-        {activeSection === 'matrix' && <EisenhowerView />}
-        {activeSection === 'analytics' && <AnalyticsView />}
-      </main>
+        {/* Center Content Area */}
+        <main className="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
+          <UpdateBanner />
 
-      {/* Desktop Column 3: Task Detail Panel (List & Kanban Tasks view) */}
-      {activeSection === 'tasks' && (
-        <div className="hidden h-full w-[340px] shrink-0 border-l border-border md:block lg:w-[390px] xl:w-[420px]">
-          <TaskDetailPanel
-            task={selectedTask}
-            onClose={selectedTask ? () => selectTask(null) : undefined}
-          />
-        </div>
-      )}
+          {isZenMode && activeSection !== 'tasks' && (
+            <button
+              type="button"
+              onClick={() => setZenMode(false)}
+              title={`${t.nav.exitZen} (${cloudSettings.shortcuts.toggleZen})`}
+              className="fixed bottom-4 left-4 z-30 hidden items-center gap-1.5 rounded-lg border border-border bg-popover/90 px-2.5 py-1.5 text-xs font-medium text-muted-foreground shadow-md backdrop-blur-sm transition-colors hover:text-foreground md:inline-flex"
+            >
+              <Minimize2 className="h-3.5 w-3.5 text-primary" />
+              <span>{t.nav.exitZen}</span>
+            </button>
+          )}
 
-      {/* Mobile Task Detail Drawer */}
-      <Sheet
-        open={isMobile && activeSection === 'tasks' && selectedTask !== null}
-        onOpenChange={(open) => {
-          if (!open) selectTask(null)
-        }}
-      >
-        <SheetContent side="bottom" className="h-[88dvh] overflow-hidden p-0">
-          <SheetTitle className="sr-only">{t.nav.tasks}</SheetTitle>
-          <SheetDescription className="sr-only">{t.tasks.noTaskSelectedHint}</SheetDescription>
-          <div className="flex justify-center pt-2 pb-1">
-            <div className="h-1 w-10 rounded-full bg-muted-foreground/30" />
-          </div>
-          <div className="min-h-0 flex-1 overflow-hidden">
+          <AnimatePresence mode="wait" initial={false}>
+            <motion.div
+              key={activeSection}
+              initial={reduceMotion ? false : { opacity: 0, y: 3 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={reduceMotion ? { opacity: 1 } : { opacity: 0, y: -3 }}
+              transition={{ duration: reduceMotion ? 0 : 0.14, ease: [0.16, 1, 0.3, 1] }}
+              className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden"
+            >
+              {activeSection === 'tasks' && <TaskListPanel quickAddRef={quickAddRef} />}
+              {activeSection === 'calendar' && <CalendarView />}
+              {activeSection === 'pomodoro' && <PomodoroView />}
+              {activeSection === 'habits' && <HabitsView />}
+              {activeSection === 'matrix' && <EisenhowerView />}
+              {activeSection === 'analytics' && <AnalyticsView />}
+            </motion.div>
+          </AnimatePresence>
+        </main>
+
+        {/* Desktop Column 3: Task Detail Panel */}
+        {activeSection === 'tasks' && (!isZenMode || selectedTask !== null) && (
+          <div className="hidden h-full w-[340px] shrink-0 border-l border-border/80 md:block lg:w-[390px] xl:w-[416px]">
             <TaskDetailPanel
               task={selectedTask}
-              onClose={() => selectTask(null)}
+              onClose={selectedTask ? () => selectTask(null) : undefined}
             />
           </div>
-        </SheetContent>
-      </Sheet>
+        )}
 
-      {/* Mobile Bottom Navigation */}
-      <MobileBottomNav />
+        {/* Mobile Task Detail Bottom Sheet with swipe-down dismissal */}
+        <Sheet
+          open={isMobile && activeSection === 'tasks' && selectedTask !== null}
+          onOpenChange={(open) => {
+            if (!open) selectTask(null)
+          }}
+        >
+          <SheetContent
+            side="bottom"
+            showHandle
+            onSwipeClose={() => selectTask(null)}
+            className="h-[88dvh] overflow-hidden p-0"
+          >
+            <SheetTitle className="sr-only">{t.nav.tasks}</SheetTitle>
+            <SheetDescription className="sr-only">
+              {t.tasks.noTaskSelectedHint}
+            </SheetDescription>
+            <div className="min-h-0 flex-1 overflow-hidden">
+              <TaskDetailPanel
+                task={selectedTask}
+                onClose={() => selectTask(null)}
+              />
+            </div>
+          </SheetContent>
+        </Sheet>
 
-      {/* Global Search Modal */}
-      <GlobalSearchModal />
-
-      {/* Deep Settings & Customization Center */}
-      <SettingsModal />
-    </div>
+        <MobileBottomNav />
+        <MobileQuickAddSheet />
+        <GlobalSearchModal onRequestQuickAdd={focusQuickAddInput} />
+        <SettingsModal />
+        <GlobalContextMenu />
+        <UndoToast />
+      </div>
+    </MotionConfig>
   )
 }
 

@@ -17,6 +17,7 @@ export const DEFAULT_SHORTCUTS: Record<ShortcutActionId, string> = {
   globalSearch: 'Ctrl+K',
   openSettings: 'Ctrl+,',
   toggleKanban: 'Alt+B',
+  toggleZen: 'Shift+F',
   goToTasks: 'Alt+1',
   goToCalendar: 'Alt+2',
   goToPomodoro: 'Alt+3',

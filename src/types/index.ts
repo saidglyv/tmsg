@@ -117,6 +117,7 @@ export type ShortcutActionId =
   | 'globalSearch'
   | 'openSettings'
   | 'toggleKanban'
+  | 'toggleZen'
   | 'goToTasks'
   | 'goToCalendar'
   | 'goToPomodoro'

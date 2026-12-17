@@ -19,15 +19,9 @@ import {
   Plus,
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog'
+import { DialogFooter } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
+import { ResponsiveModal, useIsMobileViewport } from '@/components/ui/responsive-modal'
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from '@/components/ui/sheet'
 import { CalendarTimeBlock } from '@/components/calendar/CalendarTimeBlock'
 import {
@@ -100,6 +94,7 @@ function DroppableTimeSlot({
 
 export function CalendarView() {
   const { t, language } = useTranslation()
+  const isMobile = useIsMobileViewport()
   const tasks = useTaskStore((s) => s.tasks)
   const projects = useTaskStore((s) => s.projects)
   const updateTask = useTaskStore((s) => s.updateTask)
@@ -572,82 +567,89 @@ export function CalendarView() {
             if (!open) setEditingTaskId(null)
           }}
         >
-          <SheetContent side="right" className="w-full max-w-md p-0">
+          <SheetContent
+            side={isMobile ? 'bottom' : 'right'}
+            showHandle={isMobile}
+            onSwipeClose={() => setEditingTaskId(null)}
+            className={cn(
+              'p-0',
+              isMobile ? 'h-[88dvh] overflow-hidden' : 'w-full max-w-md'
+            )}
+          >
             <SheetTitle className="sr-only">{t.nav.tasks}</SheetTitle>
             <SheetDescription className="sr-only">{t.calendar.title}</SheetDescription>
-            <TaskDetailPanel
-              task={editingTask}
-              onClose={() => setEditingTaskId(null)}
-            />
+            <div className="min-h-0 flex-1 overflow-hidden">
+              <TaskDetailPanel
+                task={editingTask}
+                onClose={() => setEditingTaskId(null)}
+              />
+            </div>
           </SheetContent>
         </Sheet>
 
-        <Dialog
+        <ResponsiveModal
           open={slotModal !== null}
           onOpenChange={(open) => {
             if (!open) setSlotModal(null)
           }}
+          title={t.calendar.scheduleTaskTitle}
+          description={
+            slotModal
+              ? `${formatHumanDate(slotModal.dateISO, language)} · ${formatTimeDisplay(slotModal.time, timeFormat)}`
+              : ''
+          }
+          desktopClassName="sm:max-w-sm"
         >
-          <DialogContent className="sm:max-w-sm">
-            <DialogHeader>
-              <DialogTitle>{t.calendar.scheduleTaskTitle}</DialogTitle>
-              <DialogDescription>
-                {slotModal
-                  ? `${formatHumanDate(slotModal.dateISO, language)} · ${formatTimeDisplay(slotModal.time, timeFormat)}`
-                  : ''}
-              </DialogDescription>
-            </DialogHeader>
-            <form onSubmit={handleCreateSlotTask} className="space-y-4">
-              <div className="space-y-1.5">
-                <label
-                  htmlFor="slot-task-title"
-                  className="text-xs font-medium text-muted-foreground"
-                >
-                  {t.calendar.taskTitleLabel}
-                </label>
-                <Input
-                  id="slot-task-title"
-                  value={slotTitle}
-                  onChange={(e) => setSlotTitle(e.target.value)}
-                  placeholder={t.calendar.taskTitleExample}
-                  autoFocus
-                />
-              </div>
+          <form onSubmit={handleCreateSlotTask} className="space-y-4">
+            <div className="space-y-1.5">
+              <label
+                htmlFor="slot-task-title"
+                className="text-xs font-medium text-muted-foreground"
+              >
+                {t.calendar.taskTitleLabel}
+              </label>
+              <Input
+                id="slot-task-title"
+                value={slotTitle}
+                onChange={(e) => setSlotTitle(e.target.value)}
+                placeholder={t.calendar.taskTitleExample}
+                autoFocus
+              />
+            </div>
 
-              <div className="space-y-1.5">
-                <span className="text-xs font-medium text-muted-foreground">
-                  {t.tasks.duration}
-                </span>
-                <div className="flex flex-wrap gap-1.5">
-                  {[15, 30, 45, 60, 90, 120].map((min) => (
-                    <button
-                      key={min}
-                      type="button"
-                      onClick={() => setSlotDuration(min)}
-                      className={cn(
-                        'rounded-md border px-2.5 py-1 text-xs transition-colors',
-                        slotDuration === min
-                          ? 'border-primary bg-primary/15 font-medium text-primary'
-                          : 'border-border text-muted-foreground hover:bg-accent hover:text-foreground'
-                      )}
-                    >
-                      {formatDuration(min, language)}
-                    </button>
-                  ))}
-                </div>
+            <div className="space-y-1.5">
+              <span className="text-xs font-medium text-muted-foreground">
+                {t.tasks.duration}
+              </span>
+              <div className="flex flex-wrap gap-1.5">
+                {[15, 30, 45, 60, 90, 120].map((min) => (
+                  <button
+                    key={min}
+                    type="button"
+                    onClick={() => setSlotDuration(min)}
+                    className={cn(
+                      'rounded-md border px-2.5 py-1 text-xs transition-colors',
+                      slotDuration === min
+                        ? 'border-primary bg-primary/15 font-medium text-primary'
+                        : 'border-border text-muted-foreground hover:bg-accent hover:text-foreground'
+                    )}
+                  >
+                    {formatDuration(min, language)}
+                  </button>
+                ))}
               </div>
+            </div>
 
-              <DialogFooter>
-                <Button type="button" variant="ghost" onClick={() => setSlotModal(null)}>
-                  {t.common.cancel}
-                </Button>
-                <Button type="submit" disabled={!slotTitle.trim()}>
-                  {t.common.add}
-                </Button>
-              </DialogFooter>
-            </form>
-          </DialogContent>
-        </Dialog>
+            <DialogFooter>
+              <Button type="button" variant="ghost" onClick={() => setSlotModal(null)}>
+                {t.common.cancel}
+              </Button>
+              <Button type="submit" disabled={!slotTitle.trim()}>
+                {t.common.add}
+              </Button>
+            </DialogFooter>
+          </form>
+        </ResponsiveModal>
       </section>
     </DndContext>
   )

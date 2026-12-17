@@ -59,6 +59,7 @@ import {
   setDesktopStartMinimized,
 } from '@/lib/tauri-runtime'
 import { ACCENT_PRESETS } from '@/lib/theme-engine'
+import { APP_VERSION, useUpdateStore } from '@/lib/update-checker'
 import { cn } from '@/lib/utils'
 import { useFocusStore } from '@/stores/useFocusStore'
 import { useHabitsStore } from '@/stores/useHabitsStore'
@@ -170,6 +171,11 @@ export function SettingsModal() {
   const [confirmingFactoryReset, setConfirmingFactoryReset] = useState(false)
   const [copiedDiag, setCopiedDiag] = useState(false)
   const fileInputRef = useRef<HTMLInputElement | null>(null)
+
+  const manualUpdateStatus = useUpdateStore((s) => s.manualStatus)
+  const availableVersion = useUpdateStore((s) => s.availableVersion)
+  const releaseUrl = useUpdateStore((s) => s.releaseUrl)
+  const checkForUpdates = useUpdateStore((s) => s.checkForUpdates)
 
   useEffect(() => {
     setCustomHexInput(cloud.accentColor)
@@ -395,6 +401,7 @@ export function SettingsModal() {
         { id: 'globalSearch', label: t.settings.shortcutsTab.scGlobalSearch },
         { id: 'openSettings', label: t.settings.shortcutsTab.scOpenSettings },
         { id: 'toggleKanban', label: t.settings.shortcutsTab.scToggleKanban },
+        { id: 'toggleZen', label: t.settings.shortcutsTab.scToggleZen },
       ],
     },
     {
@@ -1881,8 +1888,27 @@ export function SettingsModal() {
                   </div>
 
                   <div className="mt-5 flex flex-wrap items-center gap-2.5">
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="default"
+                      disabled={manualUpdateStatus === 'checking'}
+                      onClick={() => void checkForUpdates({ manual: true })}
+                      className="gap-1.5 text-xs"
+                    >
+                      <RefreshCw
+                        className={cn(
+                          'h-3.5 w-3.5',
+                          manualUpdateStatus === 'checking' && 'animate-spin'
+                        )}
+                      />
+                      {manualUpdateStatus === 'checking'
+                        ? t.updates.checking
+                        : t.updates.checkBtn}
+                    </Button>
+
                     <a
-                      href="https://github.com/saidglyv/tmsg/releases"
+                      href={releaseUrl || 'https://github.com/saidglyv/tmsg/releases'}
                       target="_blank"
                       rel="noreferrer"
                       className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-border bg-background px-3 text-xs font-medium text-foreground transition-colors hover:bg-accent"
@@ -1908,6 +1934,32 @@ export function SettingsModal() {
                         : t.settings.aboutTab.copyDiagnosticsBtn}
                     </Button>
                   </div>
+
+                  {manualUpdateStatus !== 'idle' && manualUpdateStatus !== 'checking' && (
+                    <div className="mt-3 rounded-xl border border-border/70 bg-background/60 px-3 py-2 text-xs">
+                      {manualUpdateStatus === 'available' && availableVersion ? (
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="font-medium text-primary">
+                            {t.updates.availableBanner.replace('{version}', availableVersion)}
+                          </span>
+                          <a
+                            href={releaseUrl}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="font-semibold text-primary underline underline-offset-2"
+                          >
+                            {t.updates.downloadBtn}
+                          </a>
+                        </div>
+                      ) : manualUpdateStatus === 'up_to_date' ? (
+                        <span className="text-emerald-600 dark:text-emerald-400">
+                          {t.updates.upToDate} (v{APP_VERSION})
+                        </span>
+                      ) : (
+                        <span className="text-muted-foreground">{t.updates.checkFailed}</span>
+                      )}
+                    </div>
+                  )}
                 </div>
               </div>
             )}

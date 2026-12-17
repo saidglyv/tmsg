@@ -50,6 +50,9 @@ export interface Translations {
     confirmDeleteProjectTitle: string
     confirmDeleteProjectDesc: string
     switchTheme: string
+    more: string
+    zenMode: string
+    exitZen: string
   }
   auth: {
     tagline: string
@@ -149,6 +152,15 @@ export interface Translations {
     recurrenceWeekly: string
     recurrenceMonthly: string
     recurrenceYearly: string
+    duplicateTask: string
+    markComplete: string
+    markIncomplete: string
+    moveToday: string
+    moveTomorrow: string
+    selectTask: string
+    pullToRefresh: string
+    releaseToRefresh: string
+    refreshing: string
   }
   kanban: {
     todo: string
@@ -460,6 +472,7 @@ export interface Translations {
       scGlobalSearch: string
       scOpenSettings: string
       scToggleKanban: string
+      scToggleZen: string
       scGoTasks: string
       scGoCalendar: string
       scGoPomodoro: string
@@ -531,5 +544,50 @@ export interface Translations {
       platformAndroid: string
       platformWeb: string
     }
+  }
+  undo: {
+    actionUndo: string
+    taskCompleted: string
+    taskReopened: string
+    taskDeleted: string
+    taskRescheduled: string
+    bulkCompleted: string
+    bulkDeleted: string
+    bulkUpdated: string
+  }
+  bulk: {
+    selectedCount: string
+    selectAll: string
+    clearSelection: string
+    completeSelected: string
+    scheduleSelected: string
+    prioritySelected: string
+    projectSelected: string
+    deleteSelected: string
+  }
+  commandPalette: {
+    placeholder: string
+    groupCommands: string
+    groupNavigation: string
+    groupTasks: string
+    createTaskCmd: string
+    createTaskFromQuery: string
+    toggleZenCmd: string
+    startFocusCmd: string
+    pauseFocusCmd: string
+    themeLightCmd: string
+    themeDarkCmd: string
+    themeAmoledCmd: string
+    switchLangCmd: string
+    exportBackupCmd: string
+    syncNowCmd: string
+  }
+  updates: {
+    checkBtn: string
+    checking: string
+    upToDate: string
+    availableBanner: string
+    downloadBtn: string
+    checkFailed: string
   }
 }

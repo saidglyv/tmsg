@@ -34,11 +34,14 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select'
+import { useIsMobileViewport } from '@/components/ui/responsive-modal'
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from '@/components/ui/sheet'
 import { TaskDetailPanel } from '@/components/tasks/TaskDetailPanel'
 import { useTranslation } from '@/i18n/useTranslation'
 import { formatDuration, formatHumanDate, getTodayISO, isOverdue } from '@/lib/date-utils'
+import { useShouldReduceMotion } from '@/lib/use-reduced-motion'
 import { cn } from '@/lib/utils'
+import { useContextMenuStore } from '@/stores/useContextMenuStore'
 import { useTaskStore } from '@/stores/useTaskStore'
 import type { Priority, Project, Task } from '@/types'
 
@@ -60,6 +63,7 @@ function MatrixCard({
   onMovePriority,
 }: MatrixCardProps) {
   const { t, language } = useTranslation()
+  const openTaskMenu = useContextMenuStore((s) => s.openTaskMenu)
   const { attributes, listeners, setNodeRef, isDragging } = useDraggable({
     id: `matrix-task:${task.id}`,
     data: { taskId: task.id, priority: task.priority },
@@ -73,6 +77,10 @@ function MatrixCard({
       {...attributes}
       {...listeners}
       onClick={onSelect}
+      onContextMenu={(e) => {
+        e.preventDefault()
+        openTaskMenu(task, e.clientX, e.clientY)
+      }}
       className={cn(
         'group flex cursor-grab items-start gap-2 rounded-xl border border-border/80 bg-card px-2.5 py-2 text-left shadow-2xs transition-all hover:border-border active:cursor-grabbing',
         isDragging && 'opacity-35'
@@ -277,6 +285,8 @@ function QuadrantBox({
 
 export function EisenhowerView() {
   const { t } = useTranslation()
+  const isMobile = useIsMobileViewport()
+  const reduceMotion = useShouldReduceMotion()
   const tasks = useTaskStore((s) => s.tasks)
   const projects = useTaskStore((s) => s.projects)
   const updateTask = useTaskStore((s) => s.updateTask)
@@ -485,7 +495,12 @@ export function EisenhowerView() {
 
         <DragOverlay dropAnimation={null}>
           {draggingTask && (
-            <div className="w-60 rounded-xl border border-primary/60 bg-popover px-3 py-2 shadow-2xl">
+            <div
+              className={cn(
+                'w-60 rounded-xl border border-primary/60 bg-popover px-3 py-2 shadow-2xl ring-1 ring-primary/25',
+                !reduceMotion && 'scale-[1.03] -rotate-[0.75deg] transition-transform'
+              )}
+            >
               <p className="truncate text-xs font-semibold text-foreground">
                 {draggingTask.title}
               </p>
@@ -499,13 +514,23 @@ export function EisenhowerView() {
             if (!open) setInspectingTaskId(null)
           }}
         >
-          <SheetContent side="right" className="w-full max-w-md p-0">
+          <SheetContent
+            side={isMobile ? 'bottom' : 'right'}
+            showHandle={isMobile}
+            onSwipeClose={() => setInspectingTaskId(null)}
+            className={cn(
+              'p-0',
+              isMobile ? 'h-[88dvh] overflow-hidden' : 'w-full max-w-md'
+            )}
+          >
             <SheetTitle className="sr-only">{t.nav.tasks}</SheetTitle>
             <SheetDescription className="sr-only">{t.matrix.title}</SheetDescription>
-            <TaskDetailPanel
-              task={inspectingTask}
-              onClose={() => setInspectingTaskId(null)}
-            />
+            <div className="min-h-0 flex-1 overflow-hidden">
+              <TaskDetailPanel
+                task={inspectingTask}
+                onClose={() => setInspectingTaskId(null)}
+              />
+            </div>
           </SheetContent>
         </Sheet>
       </section>

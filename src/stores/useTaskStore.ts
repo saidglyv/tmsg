@@ -5,6 +5,7 @@ import { detectSystemLanguage } from '@/i18n'
 import { addDaysISO, computeNextRecurrenceDateISO, getTodayISO } from '@/lib/date-utils'
 import { idbStorage } from '@/lib/idb-storage'
 import { syncEngine } from '@/lib/sync-engine'
+import { useUndoStore } from '@/stores/useUndoStore'
 import type {
   ActiveView,
   AppSection,
@@ -59,13 +60,19 @@ interface TaskStoreState {
   activeView: ActiveView
   taskLayoutMode: TaskLayoutMode
   selectedTaskId: string | null
+  selectedTaskIds: string[]
+  lastSelectedAnchorId: string | null
   activeSection: AppSection
   isSearchOpen: boolean
   isSidebarOpen: boolean
+  isZenMode: boolean
+  isMobileQuickAddOpen: boolean
+  isMobileMoreOpen: boolean
   hasHydrated: boolean
 
   // Actions — Tasks
   addTask: (input: CreateTaskInput) => Task
+  duplicateTask: (id: string) => Task | null
   updateTask: (id: string, patch: UpdateTaskInput) => void
   deleteTask: (id: string) => void
   toggleTaskComplete: (id: string) => void
@@ -73,6 +80,18 @@ interface TaskStoreState {
   addFocusMinutesToTask: (id: string, minutes: number) => void
   rolloverOverdueTasks: () => number
   reorderTasks: (activeId: string, overId: string) => void
+
+  // Actions — Multi-select & Bulk Operations
+  toggleTaskSelection: (
+    id: string,
+    orderedVisibleIds?: string[],
+    shiftKey?: boolean
+  ) => void
+  selectAllTasks: (ids: string[]) => void
+  clearTaskSelection: () => void
+  bulkCompleteTasks: (ids: string[]) => void
+  bulkUpdateTasks: (ids: string[], patch: UpdateTaskInput) => void
+  bulkDeleteTasks: (ids: string[]) => void
 
   // Actions — Subtasks
   addSubtask: (taskId: string, title: string) => void
@@ -115,6 +134,10 @@ interface TaskStoreState {
   setActiveSection: (section: AppSection) => void
   setSearchOpen: (open: boolean) => void
   setSidebarOpen: (open: boolean) => void
+  setZenMode: (zen: boolean) => void
+  toggleZenMode: () => void
+  setMobileQuickAddOpen: (open: boolean) => void
+  setMobileMoreOpen: (open: boolean) => void
   setHasHydrated: (hydrated: boolean) => void
 }
 
@@ -358,9 +381,14 @@ export const useTaskStore = create<TaskStoreState>()(
       activeView: { type: 'smart', id: 'today' },
       taskLayoutMode: 'list',
       selectedTaskId: seed.tasks[0]?.id ?? null,
+      selectedTaskIds: [],
+      lastSelectedAnchorId: null,
       activeSection: 'tasks',
       isSearchOpen: false,
       isSidebarOpen: false,
+      isZenMode: false,
+      isMobileQuickAddOpen: false,
+      isMobileMoreOpen: false,
       hasHydrated: false,
 
       addTask: (input) => {
@@ -404,7 +432,46 @@ export const useTaskStore = create<TaskStoreState>()(
         return task
       },
 
+      duplicateTask: (id) => {
+        const source = get().tasks.find((t) => t.id === id)
+        if (!source) return null
+        const now = new Date().toISOString()
+        const existingTasks = get().tasks
+        const minOrder =
+          existingTasks.length > 0
+            ? Math.min(...existingTasks.map((t) => t.order)) - 1
+            : 0
+
+        const copy: Task = {
+          ...source,
+          id: createId(),
+          title: source.title,
+          is_completed: false,
+          completed_at: null,
+          status: source.status === 'done' ? 'todo' : source.status,
+          subtasks: source.subtasks.map((sub) => ({
+            id: createId(),
+            title: sub.title,
+            is_completed: sub.is_completed,
+          })),
+          tags: [...source.tags],
+          focused_minutes: 0,
+          pomodoro_sessions: 0,
+          order: minOrder,
+          created_at: now,
+          updated_at: now,
+        }
+
+        set((state) => ({
+          tasks: [copy, ...state.tasks],
+          selectedTaskId: copy.id,
+        }))
+        syncEngine.enqueueTaskUpsert(copy)
+        return copy
+      },
+
       updateTask: (id, patch) => {
+        const previous = get().tasks.find((t) => t.id === id) ?? null
         const now = new Date().toISOString()
         let updatedTask: Task | null = null
         set((state) => ({
@@ -431,18 +498,63 @@ export const useTaskStore = create<TaskStoreState>()(
         }))
         if (updatedTask) {
           syncEngine.enqueueTaskUpsert(updatedTask)
+          if (
+            previous &&
+            patch.due_date !== undefined &&
+            patch.due_date !== previous.due_date
+          ) {
+            const snapshot = { ...previous }
+            useUndoStore.getState().pushUndo({
+              messageKey: 'taskRescheduled',
+              onUndo: () => {
+                const restored: Task = {
+                  ...snapshot,
+                  updated_at: new Date().toISOString(),
+                }
+                set((state) => ({
+                  tasks: state.tasks.map((t) => (t.id === restored.id ? restored : t)),
+                }))
+                syncEngine.enqueueTaskUpsert(restored)
+              },
+            })
+          }
         }
       },
 
       deleteTask: (id) => {
         const target = get().tasks.find((task) => task.id === id)
+        const targetIndex = get().tasks.findIndex((task) => task.id === id)
+        const prevSelectedId = get().selectedTaskId
         const now = new Date().toISOString()
         set((state) => ({
           tasks: state.tasks.filter((task) => task.id !== id),
           selectedTaskId: state.selectedTaskId === id ? null : state.selectedTaskId,
+          selectedTaskIds: state.selectedTaskIds.filter((item) => item !== id),
         }))
         if (target) {
           syncEngine.enqueueTaskDelete(target, now)
+          const snapshot = { ...target }
+          useUndoStore.getState().pushUndo({
+            messageKey: 'taskDeleted',
+            onUndo: () => {
+              const restored: Task = {
+                ...snapshot,
+                updated_at: new Date().toISOString(),
+              }
+              set((state) => {
+                if (state.tasks.some((t) => t.id === restored.id)) return state
+                const copy = [...state.tasks]
+                const insertAt = Math.min(Math.max(0, targetIndex), copy.length)
+                copy.splice(insertAt, 0, restored)
+                return {
+                  tasks: copy,
+                  selectedTaskId:
+                    prevSelectedId === restored.id ? restored.id : state.selectedTaskId,
+                }
+              })
+              syncEngine.enqueueTaskUpsert(restored)
+            },
+          })
         }
       },
 
@@ -454,6 +566,7 @@ export const useTaskStore = create<TaskStoreState>()(
       },
 
       setTaskStatus: (id, status) => {
+        const previous = get().tasks.find((t) => t.id === id) ?? null
         const now = new Date().toISOString()
         let updatedTask: Task | null = null
         let spawnedTask: Task | null = null
@@ -488,6 +601,253 @@ export const useTaskStore = create<TaskStoreState>()(
         }
         if (spawnedTask) {
           syncEngine.enqueueTaskUpsert(spawnedTask)
+        }
+
+        if (previous && previous.is_completed !== (status === 'done')) {
+          const snapshot = { ...previous }
+          const spawnedSnapshot = spawnedTask ? { ...(spawnedTask as Task) } : null
+          useUndoStore.getState().pushUndo({
+            messageKey: status === 'done' ? 'taskCompleted' : 'taskReopened',
+            onUndo: () => {
+              const undoTime = new Date().toISOString()
+              const restored: Task = {
+                ...snapshot,
+                updated_at: undoTime,
+              }
+              set((state) => ({
+                tasks: state.tasks
+                  .filter((t) => (spawnedSnapshot ? t.id !== spawnedSnapshot.id : true))
+                  .map((t) => (t.id === restored.id ? restored : t)),
+              }))
+              syncEngine.enqueueTaskUpsert(restored)
+              if (spawnedSnapshot) {
+                syncEngine.enqueueTaskDelete(spawnedSnapshot, undoTime)
+              }
+            },
+          })
+        }
+      },
+
+      toggleTaskSelection: (id, orderedVisibleIds, shiftKey) => {
+        set((state) => {
+          const current = new Set(state.selectedTaskIds)
+          const anchor = state.lastSelectedAnchorId
+
+          if (
+            shiftKey &&
+            anchor &&
+            orderedVisibleIds &&
+            orderedVisibleIds.includes(anchor) &&
+            orderedVisibleIds.includes(id)
+          ) {
+            const startIdx = orderedVisibleIds.indexOf(anchor)
+            const endIdx = orderedVisibleIds.indexOf(id)
+            const [from, to] =
+              startIdx <= endIdx ? [startIdx, endIdx] : [endIdx, startIdx]
+            for (let i = from; i <= to; i += 1) {
+              current.add(orderedVisibleIds[i])
+            }
+            return {
+              selectedTaskIds: Array.from(current),
+              lastSelectedAnchorId: id,
+            }
+          }
+
+          if (current.has(id)) {
+            current.delete(id)
+          } else {
+            current.add(id)
+          }
+
+          return {
+            selectedTaskIds: Array.from(current),
+            lastSelectedAnchorId: id,
+          }
+        })
+      },
+
+      selectAllTasks: (ids) =>
+        set({
+          selectedTaskIds: Array.from(new Set(ids)),
+          lastSelectedAnchorId: ids[ids.length - 1] ?? null,
+        }),
+
+      clearTaskSelection: () =>
+        set({
+          selectedTaskIds: [],
+          lastSelectedAnchorId: null,
+        }),
+
+      bulkCompleteTasks: (ids) => {
+        if (ids.length === 0) return
+        const idSet = new Set(ids)
+        const now = new Date().toISOString()
+        const snapshots: Task[] = []
+        const updatedList: Task[] = []
+        const spawnedList: Task[] = []
+
+        set((state) => {
+          const workingTasks = [...state.tasks]
+          const mapped = workingTasks.map((task) => {
+            if (!idSet.has(task.id) || task.is_completed) return task
+            snapshots.push({ ...task })
+            const next: Task = {
+              ...task,
+              status: 'done',
+              is_completed: true,
+              completed_at: task.completed_at ?? now,
+              updated_at: now,
+            }
+            updatedList.push(next)
+            if (task.recurrence) {
+              const spawned = buildNextRecurringTask(
+                task,
+                [...spawnedList, ...workingTasks],
+                now
+              )
+              if (spawned) spawnedList.push(spawned)
+            }
+            return next
+          })
+
+          return {
+            tasks: [...spawnedList, ...mapped],
+            selectedTaskIds: [],
+            lastSelectedAnchorId: null,
+          }
+        })
+
+        for (const t of updatedList) syncEngine.enqueueTaskUpsert(t)
+        for (const s of spawnedList) syncEngine.enqueueTaskUpsert(s)
+
+        if (snapshots.length > 0) {
+          useUndoStore.getState().pushUndo({
+            messageKey: 'bulkCompleted',
+            count: snapshots.length,
+            onUndo: () => {
+              const undoTime = new Date().toISOString()
+              const snapMap = new Map(snapshots.map((s) => [s.id, s]))
+              const spawnedIds = new Set(spawnedList.map((s) => s.id))
+              const restoredTasks: Task[] = []
+
+              set((state) => ({
+                tasks: state.tasks
+                  .filter((t) => !spawnedIds.has(t.id))
+                  .map((t) => {
+                    const snap = snapMap.get(t.id)
+                    if (!snap) return t
+                    const restored = { ...snap, updated_at: undoTime }
+                    restoredTasks.push(restored)
+                    return restored
+                  }),
+              }))
+
+              for (const r of restoredTasks) syncEngine.enqueueTaskUpsert(r)
+              for (const sp of spawnedList) syncEngine.enqueueTaskDelete(sp, undoTime)
+            },
+          })
+        }
+      },
+
+      bulkUpdateTasks: (ids, patch) => {
+        if (ids.length === 0) return
+        const idSet = new Set(ids)
+        const now = new Date().toISOString()
+        const snapshots: Task[] = []
+        const updatedList: Task[] = []
+
+        set((state) => ({
+          tasks: state.tasks.map((task) => {
+            if (!idSet.has(task.id)) return task
+            snapshots.push({ ...task })
+            const nextStatus = patch.status ?? task.status
+            const nextCompleted =
+              patch.status !== undefined ? patch.status === 'done' : task.is_completed
+            const next: Task = {
+              ...task,
+              ...patch,
+              status: nextStatus,
+              is_completed: nextCompleted,
+              completed_at:
+                patch.status !== undefined
+                  ? nextCompleted
+                    ? task.completed_at ?? now
+                    : null
+                  : task.completed_at,
+              updated_at: now,
+            }
+            updatedList.push(next)
+            return next
+          }),
+          selectedTaskIds: [],
+          lastSelectedAnchorId: null,
+        }))
+
+        for (const t of updatedList) syncEngine.enqueueTaskUpsert(t)
+
+        if (snapshots.length > 0) {
+          useUndoStore.getState().pushUndo({
+            messageKey: 'bulkUpdated',
+            count: snapshots.length,
+            onUndo: () => {
+              const undoTime = new Date().toISOString()
+              const snapMap = new Map(snapshots.map((s) => [s.id, s]))
+              const restoredTasks: Task[] = []
+              set((state) => ({
+                tasks: state.tasks.map((t) => {
+                  const snap = snapMap.get(t.id)
+                  if (!snap) return t
+                  const restored = { ...snap, updated_at: undoTime }
+                  restoredTasks.push(restored)
+                  return restored
+                }),
+              }))
+              for (const r of restoredTasks) syncEngine.enqueueTaskUpsert(r)
+            },
+          })
+        }
+      },
+
+      bulkDeleteTasks: (ids) => {
+        if (ids.length === 0) return
+        const idSet = new Set(ids)
+        const now = new Date().toISOString()
+        const removed: Task[] = []
+
+        set((state) => {
+          for (const task of state.tasks) {
+            if (idSet.has(task.id)) removed.push({ ...task })
+          }
+          return {
+            tasks: state.tasks.filter((task) => !idSet.has(task.id)),
+            selectedTaskId:
+              state.selectedTaskId && idSet.has(state.selectedTaskId)
+                ? null
+                : state.selectedTaskId,
+            selectedTaskIds: [],
+            lastSelectedAnchorId: null,
+          }
+        })
+
+        for (const t of removed) syncEngine.enqueueTaskDelete(t, now)
+
+        if (removed.length > 0) {
+          useUndoStore.getState().pushUndo({
+            messageKey: 'bulkDeleted',
+            count: removed.length,
+            onUndo: () => {
+              const undoTime = new Date().toISOString()
+              const restored = removed.map((t) => ({ ...t, updated_at: undoTime }))
+              set((state) => {
+                const existingIds = new Set(state.tasks.map((t) => t.id))
+                const toInsert = restored.filter((r) => !existingIds.has(r.id))
+                return {
+                  tasks: [...toInsert, ...state.tasks].sort((a, b) => a.order - b.order),
+                }
+              })
+              for (const r of restored) syncEngine.enqueueTaskUpsert(r)
+            },
+          })
         }
       },
 
@@ -871,13 +1231,30 @@ export const useTaskStore = create<TaskStoreState>()(
         })),
 
       setActiveView: (view) =>
-        set({ activeView: view, activeSection: 'tasks', isSidebarOpen: false }),
+        set({
+          activeView: view,
+          activeSection: 'tasks',
+          isSidebarOpen: false,
+          isMobileMoreOpen: false,
+          selectedTaskIds: [],
+          lastSelectedAnchorId: null,
+        }),
       setTaskLayoutMode: (taskLayoutMode) => set({ taskLayoutMode }),
       selectTask: (id) => set({ selectedTaskId: id }),
       setActiveSection: (section) =>
-        set({ activeSection: section, isSidebarOpen: false }),
+        set({
+          activeSection: section,
+          isSidebarOpen: false,
+          isMobileMoreOpen: false,
+          selectedTaskIds: [],
+          lastSelectedAnchorId: null,
+        }),
       setSearchOpen: (open) => set({ isSearchOpen: open }),
       setSidebarOpen: (open) => set({ isSidebarOpen: open }),
+      setZenMode: (isZenMode) => set({ isZenMode }),
+      toggleZenMode: () => set((state) => ({ isZenMode: !state.isZenMode })),
+      setMobileQuickAddOpen: (isMobileQuickAddOpen) => set({ isMobileQuickAddOpen }),
+      setMobileMoreOpen: (isMobileMoreOpen) => set({ isMobileMoreOpen }),
       setHasHydrated: (hydrated) => set({ hasHydrated: hydrated }),
     }),
     {

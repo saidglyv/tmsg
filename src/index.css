@@ -213,6 +213,33 @@ html[data-reduce-motion="true"] *::after {
     font-family: var(--font-sans);
     background-color: var(--background);
     color: var(--foreground);
+    overscroll-behavior-y: none;
+    touch-action: manipulation;
+    -webkit-tap-highlight-color: transparent;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+
+  input,
+  textarea,
+  [contenteditable="true"],
+  .markdown-body,
+  .markdown-body *,
+  .selectable-text {
+    user-select: text;
+    -webkit-user-select: text;
+  }
+
+  :focus-visible {
+    outline: 2px solid color-mix(in srgb, var(--ring) 70%, transparent);
+    outline-offset: 1px;
+  }
+
+  input:focus-visible,
+  textarea:focus-visible {
+    outline: none;
   }
 
   button,
@@ -241,7 +268,12 @@ html[data-reduce-motion="true"] *::after {
   padding-right: env(safe-area-inset-right, 0px);
 }
 
-/* Custom sleek scrollbars */
+/* Custom sleek scrollbars (WebKit + standard CSS Scrollbars) */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in srgb, var(--muted-foreground) 26%, transparent) transparent;
+}
+
 ::-webkit-scrollbar {
   width: 6px;
   height: 6px;
@@ -258,6 +290,88 @@ html[data-reduce-motion="true"] *::after {
 
 ::-webkit-scrollbar-thumb:hover {
   background: color-mix(in srgb, var(--muted-foreground) 45%, transparent);
+}
+
+@keyframes tmsg-fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes tmsg-modal-in {
+  from {
+    opacity: 0;
+    transform: translate(-50%, -48.5%) scale(0.975);
+  }
+  to {
+    opacity: 1;
+    transform: translate(-50%, -50%) scale(1);
+  }
+}
+
+@keyframes tmsg-pop-in {
+  from {
+    opacity: 0;
+    transform: scale(0.97) translateY(-2px);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+
+@keyframes tmsg-sheet-up {
+  from {
+    transform: translateY(100%);
+  }
+  to {
+    transform: translateY(0);
+  }
+}
+
+@keyframes tmsg-sheet-left {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(0);
+  }
+}
+
+@keyframes tmsg-sheet-right {
+  from {
+    transform: translateX(100%);
+  }
+  to {
+    transform: translateX(0);
+  }
+}
+
+.tmsg-overlay-anim[data-state="open"] {
+  animation: tmsg-fade-in 150ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.tmsg-dialog-anim[data-state="open"] {
+  animation: tmsg-modal-in 170ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.tmsg-pop-anim[data-state="open"] {
+  animation: tmsg-pop-in 140ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.tmsg-sheet-bottom[data-state="open"] {
+  animation: tmsg-sheet-up 210ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.tmsg-sheet-left[data-state="open"] {
+  animation: tmsg-sheet-left 200ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.tmsg-sheet-right[data-state="open"] {
+  animation: tmsg-sheet-right 200ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 /* Markdown preview styles */
