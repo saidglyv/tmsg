@@ -81,7 +81,7 @@ jobs:
 
       - name: Upload Windows artifacts (.exe / .msi)
         if: matrix.platform == 'windows'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: tmsg-windows
           if-no-files-found: error
@@ -91,7 +91,7 @@ jobs:
 
       - name: Upload Linux artifacts (.AppImage / .deb)
         if: matrix.platform == 'linux'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: tmsg-linux
           if-no-files-found: error
@@ -229,7 +229,7 @@ jobs:
           ls -lh "${SIGNED_APK}"
 
       - name: Upload Android APK artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: tmsg-android
           if-no-files-found: error
