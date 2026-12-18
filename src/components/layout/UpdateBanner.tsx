@@ -20,7 +20,7 @@ export function UpdateBanner() {
         <a
           href={releaseUrl}
           target="_blank"
-          rel="noreferrer"
+          rel="noopener noreferrer"
           className="inline-flex items-center gap-1 rounded-md bg-primary px-2 py-0.5 text-[11px] font-semibold text-primary-foreground transition-colors hover:bg-primary/90"
         >
           <span>{t.updates.downloadBtn}</span>

@@ -121,6 +121,15 @@ describe('backup-utils', () => {
     expect(importFromJsonBackupText(JSON.stringify({ tasks: [] }), 'replace')).toEqual({
       ok: false,
     })
+    expect(
+      importFromJsonBackupText(JSON.stringify({ projects: [{}], tasks: [{}] }), 'replace')
+    ).toEqual({ ok: false })
+    expect(
+      importFromJsonBackupText(
+        JSON.stringify({ projects: [], tasks: [], habits: [{ id: 123 }] }),
+        'replace'
+      )
+    ).toEqual({ ok: false })
 
     expect(useTaskStore.getState().projects).toHaveLength(1)
     expect(useTaskStore.getState().tasks).toHaveLength(1)
@@ -148,5 +157,20 @@ describe('backup-utils', () => {
     expect(csv).toContain('"Prepare ""offsite"", nightly backup script"')
     expect(csv).toContain(',P1,Linux Ops,2026-05-14,03:00,30,45,daily,backup;cron,1,2,')
     expect(csv).toContain('task-inbox-1,Review PR #42,done,true,P4,Inbox,,,,0,,,0,0,')
+  })
+
+  it('neutralizes spreadsheet formula prefixes in CSV cells', () => {
+    const formulaTasks: Task[] = [
+      { ...SAMPLE_TASKS[1], id: 'f-1', title: '=HYPERLINK("https://evil.example","Click")' },
+      { ...SAMPLE_TASKS[1], id: 'f-2', title: '+15% Q3 revenue target' },
+      { ...SAMPLE_TASKS[1], id: 'f-3', title: '- Review sprint notes' },
+      { ...SAMPLE_TASKS[1], id: 'f-4', title: '@ops check alerts' },
+    ]
+    const csv = formatTasksCsv(formulaTasks, [SAMPLE_PROJECT])
+
+    expect(csv).toContain(`"'=HYPERLINK(""https://evil.example"",""Click"")"`)
+    expect(csv).toContain("f-2,'+15% Q3 revenue target,")
+    expect(csv).toContain("f-3,'- Review sprint notes,")
+    expect(csv).toContain("f-4,'@ops check alerts,")
   })
 })

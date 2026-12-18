@@ -75,6 +75,7 @@ export function PomodoroView() {
   const setSidebarOpen = useTaskStore((s) => s.setSidebarOpen)
 
   const sessionsBeforeLong = useSettingsStore((s) => s.cloud.sessionsBeforeLongBreak)
+  const timeFormat = useSettingsStore((s) => s.cloud.timeFormat)
   const openSettings = useSettingsStore((s) => s.openSettings)
 
   const [showSettings, setShowSettings] = useState(false)
@@ -159,7 +160,11 @@ export function PomodoroView() {
     const date = new Date(iso)
     if (Number.isNaN(date.getTime())) return ''
     try {
-      return date.toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit' })
+      return date.toLocaleTimeString(locale, {
+        hour: '2-digit',
+        minute: '2-digit',
+        hour12: timeFormat === '12h',
+      })
     } catch {
       return ''
     }
@@ -174,7 +179,7 @@ export function PomodoroView() {
             size="icon-sm"
             className="md:hidden"
             onClick={() => setSidebarOpen(true)}
-            aria-label="Menu"
+            aria-label={t.common.menu}
           >
             <Menu className="h-5 w-5" />
           </Button>

@@ -13,6 +13,7 @@ import {
   formatDuration,
   formatTimeDisplay,
   minutesToTimeString,
+  timeStringToMinutes,
 } from '@/lib/date-utils'
 import { cn } from '@/lib/utils'
 import { useSettingsStore } from '@/stores/useSettingsStore'
@@ -63,9 +64,10 @@ export function CalendarTimeBlock({
     project?.color ??
     (task.priority > 0 ? PRIORITY_META[task.priority].dotColor : '#5e7bff')
 
-  const startLabel = formatTimeDisplay(minutesToTimeString(startMinutes), timeFormat)
+  const actualStartMin = timeStringToMinutes(task.due_time) ?? startMinutes
+  const startLabel = formatTimeDisplay(minutesToTimeString(actualStartMin), timeFormat)
   const endLabel = formatTimeDisplay(
-    minutesToTimeString(Math.min(END_MINUTES - 1, startMinutes + effectiveDuration)),
+    minutesToTimeString(Math.min(END_MINUTES - 1, actualStartMin + effectiveDuration)),
     timeFormat
   )
 
@@ -184,7 +186,7 @@ export function CalendarTimeBlock({
           }}
           title={t.calendar.unschedule}
           aria-label={t.calendar.unschedule}
-          className="rounded p-0.5 text-muted-foreground opacity-0 transition-opacity hover:bg-background/60 hover:text-foreground group-hover:opacity-100"
+          className="rounded p-0.5 text-muted-foreground opacity-70 transition-opacity hover:bg-background/60 hover:text-foreground focus:opacity-100 md:opacity-0 md:group-hover:opacity-100"
         >
           <X className="h-3 w-3" />
         </button>

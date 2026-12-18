@@ -24,6 +24,7 @@ import { cn } from '@/lib/utils'
 import { useFocusStore } from '@/stores/useFocusStore'
 import { useSettingsStore } from '@/stores/useSettingsStore'
 import { useTaskStore } from '@/stores/useTaskStore'
+import { useUndoStore } from '@/stores/useUndoStore'
 import type { AppSection } from '@/types'
 
 export function MobileBottomNav() {
@@ -38,6 +39,7 @@ export function MobileBottomNav() {
   const setSearchOpen = useTaskStore((s) => s.setSearchOpen)
 
   const timerRunning = useFocusStore((s) => s.isRunning)
+  const hasActiveUndo = useUndoStore((s) => s.current !== null)
   const enabledModules = useSettingsStore((s) => s.cloud.enabledModules)
   const openSettings = useSettingsStore((s) => s.openSettings)
 
@@ -84,8 +86,8 @@ export function MobileBottomNav() {
 
   return (
     <>
-      {/* Floating Action Button (FAB) for thumb-friendly Quick Add on mobile */}
-      {selectedTaskIds.length === 0 && (
+      {/* Floating Action Button (FAB) for thumb-friendly Quick Add on mobile Tasks */}
+      {activeSection === 'tasks' && selectedTaskIds.length === 0 && !hasActiveUndo && (
         <button
           type="button"
           onClick={() => {
@@ -101,7 +103,7 @@ export function MobileBottomNav() {
 
       {/* Clean 4-5 Tab Bottom Navigation (Zero overflow) */}
       <nav
-        aria-label="Mobile navigation"
+        aria-label={t.common.mobileNavigation}
         className="safe-area-x flex shrink-0 items-center justify-around overflow-hidden border-t border-border/80 bg-sidebar/96 px-1 pb-[env(safe-area-inset-bottom)] backdrop-blur-md md:hidden"
       >
         {primaryTabs.map((tab) => {

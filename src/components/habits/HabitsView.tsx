@@ -103,7 +103,7 @@ export function HabitsView() {
             size="icon-sm"
             className="md:hidden"
             onClick={() => setSidebarOpen(true)}
-            aria-label="Menu"
+            aria-label={t.common.menu}
           >
             <Menu className="h-5 w-5" />
           </Button>
@@ -238,7 +238,7 @@ export function HabitsView() {
                           <button
                             type="button"
                             onClick={() => decrementHabitLog(habit.id, todayISO)}
-                            aria-label="Decrement"
+                            aria-label={t.common.decrement}
                             className="flex h-8 w-8 items-center justify-center rounded-lg border border-border text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
                           >
                             <Minus className="h-3.5 w-3.5" />

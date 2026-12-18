@@ -17,6 +17,15 @@
     if (s.accentColor && /^#[0-9a-fA-F]{6}$/.test(s.accentColor)) {
       root.style.setProperty('--primary', s.accentColor);
       root.style.setProperty('--ring', s.accentColor);
+      var hex = s.accentColor.slice(1);
+      var r = parseInt(hex.slice(0, 2), 16) / 255;
+      var g = parseInt(hex.slice(2, 4), 16) / 255;
+      var b = parseInt(hex.slice(4, 6), 16) / 255;
+      var toLin = function (c) {
+        return c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4);
+      };
+      var lum = 0.2126 * toLin(r) + 0.7152 * toLin(g) + 0.0722 * toLin(b);
+      root.style.setProperty('--primary-foreground', lum > 0.28 ? '#0b0d12' : '#ffffff');
     }
     if (s.borderRadius === 'sharp') root.style.setProperty('--radius', '0.25rem');
     else if (s.borderRadius === 'soft') root.style.setProperty('--radius', '0.875rem');

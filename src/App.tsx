@@ -356,7 +356,9 @@ export function App() {
         }
       }
 
-      if (matchesShortcut(e, sc.toggleZen) && !isEditableElement(e.target)) {
+      if (isSearchOpen || isEditableElement(e.target)) return
+
+      if (matchesShortcut(e, sc.toggleZen)) {
         e.preventDefault()
         toggleZenMode()
         return
@@ -399,8 +401,6 @@ export function App() {
         setActiveSection('analytics')
         return
       }
-
-      if (isSearchOpen || isEditableElement(e.target)) return
 
       if (matchesShortcut(e, sc.newTask)) {
         e.preventDefault()
@@ -526,12 +526,12 @@ export function App() {
         <main className="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
           <UpdateBanner />
 
-          {isZenMode && activeSection !== 'tasks' && (
+          {isZenMode && (
             <button
               type="button"
               onClick={() => setZenMode(false)}
               title={`${t.nav.exitZen} (${cloudSettings.shortcuts.toggleZen})`}
-              className="fixed bottom-4 left-4 z-30 hidden items-center gap-1.5 rounded-lg border border-border bg-popover/90 px-2.5 py-1.5 text-xs font-medium text-muted-foreground shadow-md backdrop-blur-sm transition-colors hover:text-foreground md:inline-flex"
+              className="fixed bottom-4 left-4 z-30 hidden items-center gap-1.5 rounded-lg border border-border bg-popover/95 px-2.5 py-1.5 text-xs font-medium text-foreground shadow-md backdrop-blur-sm transition-colors hover:bg-accent md:inline-flex"
             >
               <Minimize2 className="h-3.5 w-3.5 text-primary" />
               <span>{t.nav.exitZen}</span>
@@ -557,15 +557,22 @@ export function App() {
           </AnimatePresence>
         </main>
 
-        {/* Desktop Column 3: Task Detail Panel */}
-        {activeSection === 'tasks' && (!isZenMode || selectedTask !== null) && (
-          <div className="hidden h-full w-[340px] shrink-0 border-l border-border/80 md:block lg:w-[390px] xl:w-[416px]">
-            <TaskDetailPanel
-              task={selectedTask}
-              onClose={selectedTask ? () => selectTask(null) : undefined}
-            />
-          </div>
-        )}
+        {/* Desktop Column 3: Task Detail Panel (hidden when empty in Kanban or narrow desktop viewports) */}
+        {activeSection === 'tasks' &&
+          (selectedTask !== null || (!isZenMode && taskLayoutMode === 'list')) && (
+            <div
+              className={
+                selectedTask !== null
+                  ? 'hidden h-full w-[340px] shrink-0 border-l border-border/80 md:block lg:w-[390px] xl:w-[416px]'
+                  : 'hidden h-full w-[380px] shrink-0 border-l border-border/80 xl:block xl:w-[416px]'
+              }
+            >
+              <TaskDetailPanel
+                task={selectedTask}
+                onClose={selectedTask ? () => selectTask(null) : undefined}
+              />
+            </div>
+          )}
 
         {/* Mobile Task Detail Bottom Sheet with swipe-down dismissal */}
         <Sheet

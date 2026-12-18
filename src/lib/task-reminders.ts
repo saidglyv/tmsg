@@ -1,4 +1,4 @@
-import { getTodayISO, timeStringToMinutes } from '@/lib/date-utils'
+import { getTodayISO, parseISODate, timeStringToMinutes } from '@/lib/date-utils'
 import { notifyMorningDigest, notifyTaskDue } from '@/lib/notifications'
 import { useSettingsStore } from '@/stores/useSettingsStore'
 import type { Task } from '@/types'
@@ -85,20 +85,25 @@ export function startTaskReminderScheduler(getTasks: () => Task[]): () => void {
       }
     }
 
-    // 2. Per-task reminder check (supports 0, 5, 15, 30 min offset)
-    const offset = settings.defaultReminderOffsetMin
+    // 2. Per-task reminder check (supports 0, 5, 15, 30 min offset, including across midnight)
+    const offsetMs = settings.defaultReminderOffsetMin * 60_000
+    const windowMs = TRIGGER_WINDOW_MINUTES * 60_000
+    const nowMs = now.getTime()
+
     for (const task of tasks) {
       if (task.is_completed) continue
-      if (task.due_date !== todayISO || !task.due_time) continue
+      if (!task.due_date || !task.due_time) continue
 
+      const dueDateObj = parseISODate(task.due_date)
       const dueMinutes = timeStringToMinutes(task.due_time)
-      if (dueMinutes === null) continue
+      if (!dueDateObj || dueMinutes === null) continue
 
-      const triggerMinute = Math.max(0, dueMinutes - offset)
-      const delta = nowMinutes - triggerMinute
-      if (delta < 0 || delta > TRIGGER_WINDOW_MINUTES) continue
+      dueDateObj.setHours(Math.floor(dueMinutes / 60), dueMinutes % 60, 0, 0)
+      const triggerMs = dueDateObj.getTime() - offsetMs
+      const deltaMs = nowMs - triggerMs
+      if (deltaMs < 0 || deltaMs > windowMs) continue
 
-      const key = `${task.id}|${task.due_date}|${task.due_time}|${offset}`
+      const key = `${task.id}|${task.due_date}|${task.due_time}|${settings.defaultReminderOffsetMin}`
       if (notifiedKeys.has(key)) continue
 
       notifiedKeys.add(key)

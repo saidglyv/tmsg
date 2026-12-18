@@ -58,7 +58,7 @@ import {
   setDesktopGlobalShortcut,
   setDesktopStartMinimized,
 } from '@/lib/tauri-runtime'
-import { ACCENT_PRESETS } from '@/lib/theme-engine'
+import { ACCENT_PRESETS, getContrastForeground } from '@/lib/theme-engine'
 import { APP_VERSION, useUpdateStore } from '@/lib/update-checker'
 import { cn } from '@/lib/utils'
 import { useFocusStore } from '@/stores/useFocusStore'
@@ -170,6 +170,7 @@ export function SettingsModal() {
   const [confirmingFullWipe, setConfirmingFullWipe] = useState(false)
   const [copiedDiag, setCopiedDiag] = useState(false)
   const fileInputRef = useRef<HTMLInputElement | null>(null)
+  const activeTabBtnRef = useRef<HTMLButtonElement | null>(null)
 
   const customHexInput = customHexDraft ?? cloud.accentColor
   const effectiveDisplayName = displayNameDraft ?? (cloud.displayName || user?.displayName || '')
@@ -201,6 +202,19 @@ export function SettingsModal() {
     }
   }, [desktopRuntime, activeTab, setActiveTab])
 
+  // Keep active tab visible in horizontal strip on mobile
+  useEffect(() => {
+    if (!open) return
+    const frame = window.requestAnimationFrame(() => {
+      activeTabBtnRef.current?.scrollIntoView({
+        behavior: 'smooth',
+        inline: 'center',
+        block: 'nearest',
+      })
+    })
+    return () => window.cancelAnimationFrame(frame)
+  }, [open, activeTab])
+
   // Capture app shortcut key combination
   useEffect(() => {
     if (!recordingAction) return
@@ -213,6 +227,8 @@ export function SettingsModal() {
       }
       const combo = keyboardEventToCombo(e)
       if (!combo) return
+      // Require a modifier for all customizable shortcuts except single-key "newTask" (N)
+      if (recordingAction !== 'newTask' && !e.ctrlKey && !e.metaKey && !e.altKey) return
 
       const normalized = normalizeCombo(combo)
       const conflicting = (Object.entries(cloud.shortcuts) as Array<[ShortcutActionId, string]>).find(
@@ -358,7 +374,7 @@ export function SettingsModal() {
   const handleCopyDiagnostics = async () => {
     const report = {
       app: 'tmsg',
-      version: '1.0.0',
+      version: APP_VERSION,
       platform: detectRuntimePlatform(),
       language: cloud.language,
       themeMode: cloud.themeMode,
@@ -436,6 +452,7 @@ export function SettingsModal() {
               return (
                 <button
                   key={tab.id}
+                  ref={isActive ? activeTabBtnRef : undefined}
                   type="button"
                   onClick={() => setActiveTab(tab.id)}
                   className={cn(
@@ -728,31 +745,40 @@ export function SettingsModal() {
                   <span className="block text-xs font-semibold uppercase tracking-wider text-muted-foreground">
                     {t.settings.appearance.accentColor}
                   </span>
-                  <div className="flex flex-wrap items-center gap-2.5">
-                    {ACCENT_PRESETS.map((swatch) => {
-                      const active = cloud.accentColor.toLowerCase() === swatch.hex.toLowerCase()
-                      return (
-                        <button
-                          key={swatch.hex}
-                          type="button"
-                          onClick={() => {
-                            setCustomHexDraft(null)
-                            updateCloud({ accentColor: swatch.hex })
-                          }}
-                          title={swatch.name}
-                          className={cn(
-                            'flex h-8 w-8 items-center justify-center rounded-full transition-transform hover:scale-110',
-                            active && 'ring-2 ring-foreground ring-offset-2 ring-offset-card'
-                          )}
-                          style={{ backgroundColor: swatch.hex }}
-                        >
-                          {active && <Check className="h-3.5 w-3.5 text-white" />}
-                        </button>
-                      )
-                    })}
+                  <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center">
+                    <div className="grid w-fit grid-cols-4 gap-2.5 sm:flex sm:flex-wrap sm:items-center">
+                      {ACCENT_PRESETS.map((swatch) => {
+                        const active =
+                          cloud.accentColor.toLowerCase() === swatch.hex.toLowerCase()
+                        return (
+                          <button
+                            key={swatch.hex}
+                            type="button"
+                            onClick={() => {
+                              setCustomHexDraft(null)
+                              updateCloud({ accentColor: swatch.hex })
+                            }}
+                            title={swatch.name}
+                            aria-label={swatch.name}
+                            className={cn(
+                              'flex h-8 w-8 items-center justify-center rounded-full transition-transform hover:scale-110',
+                              active && 'ring-2 ring-foreground ring-offset-2 ring-offset-card'
+                            )}
+                            style={{ backgroundColor: swatch.hex }}
+                          >
+                            {active && (
+                              <Check
+                                className="h-3.5 w-3.5"
+                                style={{ color: getContrastForeground(swatch.hex) }}
+                              />
+                            )}
+                          </button>
+                        )
+                      })}
+                    </div>
 
                     {/* Custom HEX Picker + Input */}
-                    <div className="ml-auto flex items-center gap-1.5">
+                    <div className="flex items-center gap-1.5 sm:ml-auto">
                       <span className="text-xs text-muted-foreground">
                         {t.settings.appearance.customHex}:
                       </span>
@@ -932,8 +958,8 @@ export function SettingsModal() {
                     {t.settings.focus.durationsTitle}
                   </h3>
                   <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-                    <div className="space-y-1">
-                      <label className="block text-[11px] text-muted-foreground">
+                    <div className="flex flex-col justify-between gap-1.5">
+                      <label className="block text-[11px] leading-snug text-muted-foreground">
                         {t.settings.focus.focusMin}
                       </label>
                       <Input
@@ -951,8 +977,8 @@ export function SettingsModal() {
                       />
                     </div>
 
-                    <div className="space-y-1">
-                      <label className="block text-[11px] text-muted-foreground">
+                    <div className="flex flex-col justify-between gap-1.5">
+                      <label className="block text-[11px] leading-snug text-muted-foreground">
                         {t.settings.focus.shortBreakMin}
                       </label>
                       <Input
@@ -970,8 +996,8 @@ export function SettingsModal() {
                       />
                     </div>
 
-                    <div className="space-y-1">
-                      <label className="block text-[11px] text-muted-foreground">
+                    <div className="flex flex-col justify-between gap-1.5">
+                      <label className="block text-[11px] leading-snug text-muted-foreground">
                         {t.settings.focus.longBreakMin}
                       </label>
                       <Input
@@ -989,8 +1015,8 @@ export function SettingsModal() {
                       />
                     </div>
 
-                    <div className="space-y-1">
-                      <label className="block text-[11px] text-muted-foreground">
+                    <div className="flex flex-col justify-between gap-1.5">
+                      <label className="block text-[11px] leading-snug text-muted-foreground">
                         {t.settings.focus.sessionsBeforeLong}
                       </label>
                       <Input
@@ -1015,7 +1041,7 @@ export function SettingsModal() {
                 {/* Automation & Sounds */}
                 <div className="space-y-3 rounded-2xl border border-border bg-card/60 p-4">
                   <h3 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-                    {t.settings.focus.automationTitle} & {t.settings.focus.soundTitle}
+                    {t.settings.focus.automationTitle} · {t.settings.focus.soundTitle}
                   </h3>
 
                   <div className="flex items-center justify-between gap-4">
@@ -1113,7 +1139,7 @@ export function SettingsModal() {
                     <span className="text-xs font-medium text-foreground">
                       {t.settings.focus.completedDisplay}
                     </span>
-                    <div className="w-56">
+                    <div className="w-64">
                       <Select
                         value={cloud.completedTasksDisplay}
                         onValueChange={(v) =>
@@ -1588,6 +1614,7 @@ export function SettingsModal() {
                           ? new Date(lastSyncedAt).toLocaleTimeString(locale, {
                               hour: '2-digit',
                               minute: '2-digit',
+                              hour12: cloud.timeFormat === '12h',
                             })
                           : t.sync.neverSynced}
                       </p>
@@ -1906,7 +1933,9 @@ export function SettingsModal() {
                       <span className="text-muted-foreground">
                         {t.settings.aboutTab.versionLabel}
                       </span>
-                      <span className="font-mono font-semibold text-foreground">v1.0.0</span>
+                      <span className="font-mono font-semibold text-foreground">
+                        v{APP_VERSION}
+                      </span>
                     </div>
                     <div className="flex items-center justify-between py-2.5">
                       <span className="text-muted-foreground">
@@ -1947,7 +1976,7 @@ export function SettingsModal() {
                     <a
                       href={releaseUrl || 'https://github.com/saidglyv/tmsg/releases'}
                       target="_blank"
-                      rel="noreferrer"
+                      rel="noopener noreferrer"
                       className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-border bg-background px-3 text-xs font-medium text-foreground transition-colors hover:bg-accent"
                     >
                       <ExternalLink className="h-3.5 w-3.5" />
@@ -1982,7 +2011,7 @@ export function SettingsModal() {
                           <a
                             href={releaseUrl}
                             target="_blank"
-                            rel="noreferrer"
+                            rel="noopener noreferrer"
                             className="font-semibold text-primary underline underline-offset-2"
                           >
                             {t.updates.downloadBtn}

@@ -392,7 +392,7 @@ export function EisenhowerView() {
               size="icon-sm"
               className="md:hidden"
               onClick={() => setSidebarOpen(true)}
-              aria-label="Menu"
+              aria-label={t.common.menu}
             >
               <Menu className="h-5 w-5" />
             </Button>

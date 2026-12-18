@@ -4,47 +4,43 @@ import type { ParsedTaskInput, Priority, Project } from '@/types'
 const BOUNDARY_START = '(?:^|[\\s,;(\\[])'
 const BOUNDARY_END = '(?=$|[\\s,;.!?\\)\\]])'
 
+const WEEKDAY_PREP_OPT = '(?:(?:в|во|на|on|next|am|le|el)\\s+)?'
+const WEEKDAY_PREP_REQ = '(?:в|во|на|on|next|by|am|le|el)\\s+'
+
 const WEEKDAY_TOKENS: ReadonlyArray<{ pattern: string; targetDay: number }> = [
   // Monday (1): EN, RU, AZ, TR, FR, DE, ES
   {
-    pattern:
-      '(?:(?:в|во|на|on|am|le|el)\\s+)?(?:понедельник|пн|monday|mon|bazar\\s+ertəsi|bazar\\s+ertesi|pazartesi|pzt|lundi|lun|montag|lunes)',
+    pattern: `(?:${WEEKDAY_PREP_OPT}(?:понедельник|пн|monday|bazar\\s+ertəsi|bazar\\s+ertesi|pazartesi|lundi|montag|lunes)|${WEEKDAY_PREP_REQ}(?:mon|pzt|lun))`,
     targetDay: 1,
   },
   // Tuesday (2)
   {
-    pattern:
-      '(?:(?:в|во|на|on|am|le|el)\\s+)?(?:вторник|вт|tuesday|tues|tue|çərşənbə\\s+axşamı|cersenbe\\s+axsami|salı|sali|mardi|mar|dienstag|martes)',
+    pattern: `(?:${WEEKDAY_PREP_OPT}(?:вторник|вт|tuesday|çərşənbə\\s+axşamı|cersenbe\\s+axsami|salı|sali|mardi|dienstag|martes)|${WEEKDAY_PREP_REQ}(?:tues|tue|mar))`,
     targetDay: 2,
   },
   // Wednesday (3)
   {
-    pattern:
-      '(?:(?:в|во|на|on|am|le|el)\\s+)?(?:среду|среда|ср|wednesday|wed|çərşənbə|cersenbe|çarşamba|carsamba|mercredi|mer|mittwoch|miércoles|miercoles)',
+    pattern: `(?:${WEEKDAY_PREP_OPT}(?:среду|среда|ср|wednesday|çərşənbə|cersenbe|çarşamba|carsamba|mercredi|mittwoch|miércoles|miercoles)|${WEEKDAY_PREP_REQ}(?:wed|mer))`,
     targetDay: 3,
   },
   // Thursday (4)
   {
-    pattern:
-      '(?:(?:в|во|на|on|am|le|el)\\s+)?(?:четверг|чт|thursday|thurs|thur|thu|cümə\\s+axşamı|cume\\s+axsami|perşembe|persembe|jeudi|jeu|donnerstag|jueves)',
+    pattern: `(?:${WEEKDAY_PREP_OPT}(?:четверг|чт|thursday|cümə\\s+axşamı|cume\\s+axsami|perşembe|persembe|jeudi|donnerstag|jueves)|${WEEKDAY_PREP_REQ}(?:thurs|thur|thu|jeu))`,
     targetDay: 4,
   },
   // Friday (5)
   {
-    pattern:
-      '(?:(?:в|во|на|on|am|le|el)\\s+)?(?:пятницу|пятница|пт|friday|fri|cümə|cume|cuma|vendredi|ven|freitag|viernes)',
+    pattern: `(?:${WEEKDAY_PREP_OPT}(?:пятницу|пятница|пт|friday|cümə|cume|cuma|vendredi|freitag|viernes)|${WEEKDAY_PREP_REQ}(?:fri|ven))`,
     targetDay: 5,
   },
   // Saturday (6)
   {
-    pattern:
-      '(?:(?:в|во|на|on|am|le|el)\\s+)?(?:субботу|суббота|сб|saturday|sat|şənbə|senbe|cumartesi|cmt|samedi|sam|samstag|sábado|sabado)',
+    pattern: `(?:${WEEKDAY_PREP_OPT}(?:субботу|суббота|сб|saturday|şənbə|senbe|cumartesi|samedi|samstag|sábado|sabado)|${WEEKDAY_PREP_REQ}(?:sat|cmt|sam))`,
     targetDay: 6,
   },
   // Sunday (0)
   {
-    pattern:
-      '(?:(?:в|во|на|on|am|le|el)\\s+)?(?:воскресенье|вс|sunday|sun|bazar|pazar|paz|dimanche|dim|sonntag|domingo)',
+    pattern: `(?:${WEEKDAY_PREP_OPT}(?:воскресенье|вс|sunday|bazar\\s+günü|bazar\\s+gunu|pazar\\s+günü|pazar\\s+gunu|dimanche|sonntag|domingo)|${WEEKDAY_PREP_REQ}(?:sun|bazar|pazar|paz|dim))`,
     targetDay: 0,
   },
 ]
@@ -228,8 +224,8 @@ export function parseSmartTaskInput(
     }
   }
 
-  // 1. Extract #tags / #project and @project (full Unicode letters & digits)
-  const hashOrAtRegex = /(?:^|\s)([#@])([\p{L}\p{N}_-]{1,32})(?=$|\s)/gu
+  // 1. Extract #tags / #project and @project (require at least one Unicode letter so PR/issue refs like #42 stay in title)
+  const hashOrAtRegex = /(?:^|\s)([#@])(?=[\p{L}\p{N}_-]*\p{L})([\p{L}\p{N}_-]{1,32})(?=$|\s)/gu
   let tokenMatch: RegExpExecArray | null
   const spansToRemove: Array<{ start: number; len: number }> = []
 
@@ -293,10 +289,10 @@ export function parseSmartTaskInput(
     }
   }
 
-  // French "à 18h" or "18h"
+  // French "à 18h" (requires preposition so bare durations like "2h" or "8h" stay in the title)
   if (!due_time) {
     const frHourRegex = new RegExp(
-      `${BOUNDARY_START}((?:à\\s+)?([01]?\\d|2[0-3])h)${BOUNDARY_END}`,
+      `${BOUNDARY_START}(à\\s+([01]?\\d|2[0-3])h)${BOUNDARY_END}`,
       'iu'
     )
     const frMatch = frHourRegex.exec(working)

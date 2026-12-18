@@ -164,7 +164,7 @@ export function CalendarView() {
 
     for (const task of sorted) {
       if (task.is_completed || task.due_time !== null) continue
-      if (task.due_date !== null && task.due_date <= todayISO) {
+      if (task.due_date === anchorDateISO) {
         todayList.push(task)
       } else {
         backlogList.push(task)
@@ -172,7 +172,7 @@ export function CalendarView() {
     }
 
     return { todayUnscheduled: todayList, backlogUnscheduled: backlogList }
-  }, [tasks, todayISO])
+  }, [tasks, anchorDateISO])
 
   const tasksByDate = useMemo(() => {
     const map = new Map<string, Task[]>()
@@ -289,7 +289,7 @@ export function CalendarView() {
               size="icon-sm"
               className="md:hidden"
               onClick={() => setSidebarOpen(true)}
-              aria-label="Menu"
+              aria-label={t.common.menu}
             >
               <Menu className="h-5 w-5" />
             </Button>
@@ -322,7 +322,7 @@ export function CalendarView() {
               <button
                 type="button"
                 onClick={() => stepAnchor(1)}
-                aria-label="Next"
+                aria-label={t.common.next}
                 className="rounded-md p-1 text-muted-foreground hover:bg-accent hover:text-foreground"
               >
                 <ChevronRight className="h-4 w-4" />

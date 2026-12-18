@@ -79,6 +79,7 @@ export function TaskDetailPanel({ task, onClose, className }: TaskDetailPanelPro
 
   const confirmBeforeDelete = useSettingsStore((s) => s.cloud.confirmBeforeDelete)
   const pomodoroEnabled = useSettingsStore((s) => s.cloud.enabledModules.pomodoro)
+  const timeFormat = useSettingsStore((s) => s.cloud.timeFormat)
 
   const [mdMode, setMdMode] = useState<'edit' | 'preview'>('preview')
   const [newSubtask, setNewSubtask] = useState('')
@@ -168,6 +169,7 @@ export function TaskDetailPanel({ task, onClose, className }: TaskDetailPanelPro
         month: 'short',
         hour: '2-digit',
         minute: '2-digit',
+        hour12: timeFormat === '12h',
       })
     } catch {
       return ''
@@ -199,7 +201,6 @@ export function TaskDetailPanel({ task, onClose, className }: TaskDetailPanelPro
             }
           >
             <SelectTrigger className="h-7 w-auto gap-1.5 border-transparent bg-secondary/70 px-2 text-xs hover:bg-secondary">
-              <Flag className={cn('h-3.5 w-3.5', prio.colorClass)} />
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -624,7 +625,7 @@ export function TaskDetailPanel({ task, onClose, className }: TaskDetailPanelPro
                   type="button"
                   onClick={() => deleteSubtask(task.id, sub.id)}
                   aria-label={t.common.delete}
-                  className="rounded p-0.5 text-muted-foreground opacity-0 transition-opacity hover:text-destructive group-hover:opacity-100"
+                  className="rounded p-0.5 text-muted-foreground opacity-70 transition-opacity hover:text-destructive focus:opacity-100 md:opacity-0 md:group-hover:opacity-100"
                 >
                   <X className="h-3.5 w-3.5" />
                 </button>

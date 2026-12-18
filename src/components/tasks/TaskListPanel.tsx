@@ -73,6 +73,7 @@ export function TaskListPanel({ quickAddRef }: TaskListPanelProps) {
   const toggleZenMode = useTaskStore((s) => s.toggleZenMode)
   const setSidebarOpen = useTaskStore((s) => s.setSidebarOpen)
   const setSearchOpen = useTaskStore((s) => s.setSearchOpen)
+  const setMobileQuickAddOpen = useTaskStore((s) => s.setMobileQuickAddOpen)
 
   const syncStatus = useSyncStore((s) => s.status)
   const lastSyncedAt = useSyncStore((s) => s.lastSyncedAt)
@@ -289,7 +290,7 @@ export function TaskListPanel({ quickAddRef }: TaskListPanelProps) {
             size="icon-sm"
             className="min-h-[40px] min-w-[40px] md:hidden"
             onClick={() => setSidebarOpen(true)}
-            aria-label="Menu"
+            aria-label={t.common.menu}
           >
             <Menu className="h-5 w-5" />
           </Button>
@@ -298,7 +299,11 @@ export function TaskListPanel({ quickAddRef }: TaskListPanelProps) {
             {headerInfo.title}
           </h1>
           <span className="rounded-md bg-muted px-1.5 py-0.5 text-[11px] font-medium tabular-nums text-muted-foreground">
-            {isCompletedView ? completedTasks.length : activeTasks.length}
+            {isCompletedView
+              ? completedTasks.length
+              : taskLayoutMode === 'kanban'
+                ? activeTasks.length + completedTasks.length
+                : activeTasks.length}
           </span>
         </div>
 
@@ -308,6 +313,8 @@ export function TaskListPanel({ quickAddRef }: TaskListPanelProps) {
               <button
                 type="button"
                 onClick={() => setTaskLayoutMode('list')}
+                aria-label={t.tasks.listView}
+                title={t.tasks.listView}
                 className={cn(
                   'inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium transition-colors',
                   taskLayoutMode === 'list'
@@ -321,6 +328,8 @@ export function TaskListPanel({ quickAddRef }: TaskListPanelProps) {
               <button
                 type="button"
                 onClick={() => setTaskLayoutMode('kanban')}
+                aria-label={t.tasks.kanbanView}
+                title={t.tasks.kanbanView}
                 className={cn(
                   'inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium transition-colors',
                   taskLayoutMode === 'kanban'
@@ -361,7 +370,7 @@ export function TaskListPanel({ quickAddRef }: TaskListPanelProps) {
         </div>
       </header>
 
-      <div className="shrink-0 px-4 pt-3 pb-2 sm:px-5">
+      <div className="hidden shrink-0 px-4 pt-3 pb-2 sm:px-5 md:block">
         <QuickAddTask inputRef={quickAddRef} />
       </div>
 
@@ -452,7 +461,13 @@ export function TaskListPanel({ quickAddRef }: TaskListPanelProps) {
                     <Button
                       type="button"
                       size="sm"
-                      onClick={() => quickAddRef.current?.focus()}
+                      onClick={() => {
+                        if (window.innerWidth < 768) {
+                          setMobileQuickAddOpen(true)
+                        } else {
+                          quickAddRef.current?.focus()
+                        }
+                      }}
                       className="h-8 gap-1.5 text-xs"
                     >
                       <Plus className="h-3.5 w-3.5" />

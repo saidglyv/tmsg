@@ -587,6 +587,9 @@ export const useTaskStore = create<TaskStoreState>()(
           const mapped = state.tasks.map((t) => (t.id === id && updatedTask ? updatedTask : t))
           return {
             tasks: spawnedTask ? [spawnedTask, ...mapped] : mapped,
+            selectedTaskIds: nextCompleted
+              ? state.selectedTaskIds.filter((item) => item !== id)
+              : state.selectedTaskIds,
           }
         })
 

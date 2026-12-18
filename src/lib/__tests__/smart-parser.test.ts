@@ -172,6 +172,31 @@ describe('parseSmartTaskInput', () => {
     expect(prose.title).toBe('Benchmark C# parser performance!')
     expect(prose.priority).toBeNull()
     expect(prose.tags).toEqual([])
+
+    const prNumber = parseSmartTaskInput('Review PR #42 #backend', [], REFERENCE_NOW)
+    expect(prNumber.title).toBe('Review PR #42')
+    expect(prNumber.tags).toEqual(['backend'])
+
+    const durationTokens = parseSmartTaskInput('Deep work 2h and sleep 8h', [], REFERENCE_NOW)
+    expect(durationTokens.title).toBe('Deep work 2h and sleep 8h')
+    expect(durationTokens.due_time).toBeNull()
+    expect(durationTokens.due_date).toBeNull()
+
+    const frenchPrepositionHour = parseSmartTaskInput('Rendez-vous à 18h', [], REFERENCE_NOW)
+    expect(frenchPrepositionHour.title).toBe('Rendez-vous')
+    expect(frenchPrepositionHour.due_time).toBe('18:00')
+
+    const sunProse = parseSmartTaskInput('Walk in the sun and visit bazar', [], REFERENCE_NOW)
+    expect(sunProse.title).toBe('Walk in the sun and visit bazar')
+    expect(sunProse.due_date).toBeNull()
+
+    const sunWithPrep = parseSmartTaskInput('Team sync on sun', [], REFERENCE_NOW)
+    expect(sunWithPrep.title).toBe('Team sync')
+    expect(sunWithPrep.due_date).toBe('2026-05-17')
+
+    const frenchWeekdayPrep = parseSmartTaskInput('Réunion le mer', [], REFERENCE_NOW)
+    expect(frenchWeekdayPrep.title).toBe('Réunion')
+    expect(frenchWeekdayPrep.due_date).toBe('2026-05-20')
   })
 
   it('preserves raw input as fallback title when input consists solely of metadata tokens', () => {

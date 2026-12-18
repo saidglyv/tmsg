@@ -1,5 +1,6 @@
 import * as React from 'react'
 import * as DialogPrimitive from '@radix-ui/react-dialog'
+import { useTranslation } from '@/i18n/useTranslation'
 import { cn } from '@/lib/utils'
 
 const Sheet = DialogPrimitive.Root
@@ -33,6 +34,7 @@ const SheetContent = React.forwardRef<
   React.ComponentRef<typeof DialogPrimitive.Content>,
   SheetContentProps
 >(({ side = 'right', showHandle = false, onSwipeClose, className, children, ...props }, ref) => {
+  const { t } = useTranslation()
   const [dragOffsetY, setDragOffsetY] = React.useState(0)
   const startYRef = React.useRef<number | null>(null)
   const closeBtnRef = React.useRef<HTMLButtonElement | null>(null)
@@ -91,7 +93,7 @@ const SheetContent = React.forwardRef<
         {...props}
       >
         <DialogPrimitive.Close ref={closeBtnRef} className="sr-only" tabIndex={-1}>
-          Close
+          {t.common.close}
         </DialogPrimitive.Close>
         {side === 'bottom' && showHandle && (
           <div

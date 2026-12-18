@@ -121,7 +121,7 @@ export function GlobalContextMenu() {
           <span className="mb-1.5 block text-[10.5px] font-medium text-muted-foreground">
             {t.projects.colorLabel}
           </span>
-          <div className="flex flex-wrap items-center gap-1.5">
+          <div className="grid w-fit grid-cols-4 gap-2">
             {PROJECT_COLORS.map((swatch) => (
               <button
                 key={swatch}

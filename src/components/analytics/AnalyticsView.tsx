@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import {
   Activity,
   Award,
@@ -49,6 +49,14 @@ export function AnalyticsView() {
 
   const todayISO = getTodayISO()
   const [hoveredDay, setHoveredDay] = useState<DayActivityStats | null>(null)
+  const heatmapScrollRef = useRef<HTMLDivElement | null>(null)
+
+  useEffect(() => {
+    const el = heatmapScrollRef.current
+    if (el) {
+      el.scrollLeft = el.scrollWidth
+    }
+  }, [])
 
   const analytics = useMemo(() => {
     const dayMap = new Map<string, DayActivityStats>()
@@ -264,7 +272,7 @@ export function AnalyticsView() {
             size="icon-sm"
             className="md:hidden"
             onClick={() => setSidebarOpen(true)}
-            aria-label="Menu"
+            aria-label={t.common.menu}
           >
             <Menu className="h-5 w-5" />
           </Button>
@@ -352,7 +360,7 @@ export function AnalyticsView() {
               )}
             </div>
 
-            <div className="mt-4 overflow-x-auto pb-1">
+            <div ref={heatmapScrollRef} className="mt-4 overflow-x-auto pb-1">
               <div className="inline-flex min-w-full flex-col gap-1">
                 {/* Month Headers */}
                 <div className="flex items-center gap-1 pl-9 text-[10px] text-muted-foreground">

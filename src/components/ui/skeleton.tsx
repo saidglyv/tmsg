@@ -1,3 +1,4 @@
+import { useTranslation } from '@/i18n/useTranslation'
 import { cn } from '@/lib/utils'
 
 interface SkeletonProps extends React.HTMLAttributes<HTMLDivElement> {
@@ -15,8 +16,9 @@ export function Skeleton({ className, ...props }: SkeletonProps) {
 }
 
 export function TaskListSkeleton({ rows = 5 }: { rows?: number }) {
+  const { t } = useTranslation()
   return (
-    <div className="space-y-2 py-1" role="status" aria-label="Loading tasks">
+    <div className="space-y-2 py-1" role="status" aria-label={t.common.loadingTasks}>
       {Array.from({ length: rows }, (_, idx) => (
         <div
           key={idx}
@@ -45,8 +47,9 @@ export function TaskListSkeleton({ rows = 5 }: { rows?: number }) {
 }
 
 export function KanbanSkeleton() {
+  const { t } = useTranslation()
   return (
-    <div className="flex h-full gap-3 overflow-hidden pb-2" role="status" aria-label="Loading board">
+    <div className="flex h-full gap-3 overflow-hidden pb-2" role="status" aria-label={t.common.loadingBoard}>
       {Array.from({ length: 3 }, (_, col) => (
         <div
           key={col}
@@ -80,8 +83,9 @@ export function KanbanSkeleton() {
 }
 
 export function HabitsSkeleton() {
+  const { t } = useTranslation()
   return (
-    <div className="space-y-3" role="status" aria-label="Loading habits">
+    <div className="space-y-3" role="status" aria-label={t.common.loadingHabits}>
       {Array.from({ length: 3 }, (_, idx) => (
         <div
           key={idx}

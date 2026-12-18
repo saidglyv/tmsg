@@ -2,6 +2,8 @@ import { AnimatePresence, motion } from 'framer-motion'
 import { RotateCcw, X } from 'lucide-react'
 import { useTranslation } from '@/i18n/useTranslation'
 import { useShouldReduceMotion } from '@/lib/use-reduced-motion'
+import { cn } from '@/lib/utils'
+import { useTaskStore } from '@/stores/useTaskStore'
 import { useUndoStore } from '@/stores/useUndoStore'
 
 export function UndoToast() {
@@ -9,6 +11,7 @@ export function UndoToast() {
   const current = useUndoStore((s) => s.current)
   const triggerUndo = useUndoStore((s) => s.triggerUndo)
   const dismissUndo = useUndoStore((s) => s.dismissUndo)
+  const hasBulkSelection = useTaskStore((s) => s.selectedTaskIds.length > 0)
   const reduceMotion = useShouldReduceMotion()
 
   const label = current
@@ -26,7 +29,10 @@ export function UndoToast() {
           animate={{ opacity: 1, y: 0, scale: 1 }}
           exit={reduceMotion ? { opacity: 0 } : { opacity: 0, y: 12, scale: 0.98 }}
           transition={{ duration: reduceMotion ? 0 : 0.16, ease: [0.16, 1, 0.3, 1] }}
-          className="fixed bottom-[76px] left-1/2 z-[60] flex w-[calc(100%-2rem)] max-w-sm -translate-x-1/2 items-center justify-between gap-3 overflow-hidden rounded-xl border border-border bg-popover px-3.5 py-2.5 text-xs text-popover-foreground shadow-xl md:bottom-5"
+          className={cn(
+            'fixed left-1/2 z-[60] flex w-[calc(100%-2rem)] max-w-sm -translate-x-1/2 items-center justify-between gap-3 overflow-hidden rounded-xl border border-border bg-popover px-3.5 py-2.5 text-xs text-popover-foreground shadow-xl',
+            hasBulkSelection ? 'bottom-[138px] md:bottom-20' : 'bottom-[76px] md:bottom-5'
+          )}
         >
           <span className="truncate font-medium text-foreground">{label}</span>
 

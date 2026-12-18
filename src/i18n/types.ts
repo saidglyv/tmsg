@@ -27,6 +27,14 @@ export interface Translations {
     show: string
     hide: string
     clear: string
+    menu: string
+    next: string
+    decrement: string
+    mobileNavigation: string
+    dragTask: string
+    loadingTasks: string
+    loadingBoard: string
+    loadingHabits: string
   }
   nav: {
     tasks: string

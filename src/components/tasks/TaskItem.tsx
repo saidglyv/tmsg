@@ -326,7 +326,7 @@ export function TaskItem({
             {...attributes}
             {...listeners}
             onClick={(e) => e.stopPropagation()}
-            aria-label="Drag task"
+            aria-label={t.common.dragTask}
             className="mt-0.5 -ml-1 hidden shrink-0 cursor-grab rounded p-0.5 text-muted-foreground/40 opacity-0 transition-opacity hover:text-muted-foreground active:cursor-grabbing group-hover:opacity-100 sm:inline-flex"
           >
             <GripVertical className="h-4 w-4" />

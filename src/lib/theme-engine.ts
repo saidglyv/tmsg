@@ -11,7 +11,7 @@ export const ACCENT_PRESETS: ReadonlyArray<{ name: string; hex: string }> = [
   { name: 'Slate', hex: '#64748b' },
 ]
 
-function getContrastForeground(hex: string): string {
+export function getContrastForeground(hex: string): string {
   const clean = hex.replace('#', '')
   if (clean.length !== 6) return '#ffffff'
   const r = parseInt(clean.slice(0, 2), 16) / 255
@@ -22,7 +22,7 @@ function getContrastForeground(hex: string): string {
     c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4)
 
   const luminance = 0.2126 * toLinear(r) + 0.7152 * toLinear(g) + 0.0722 * toLinear(b)
-  return luminance > 0.52 ? '#0b0d12' : '#ffffff'
+  return luminance > 0.28 ? '#0b0d12' : '#ffffff'
 }
 
 export function resolveEffectiveDark(themeMode: CloudSettings['themeMode']): boolean {
@@ -80,7 +80,7 @@ export function applyAppearanceToDocument(settings: CloudSettings): void {
   } else {
     root.style.setProperty(
       '--font-sans',
-      '"Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif'
+      '"Inter Variable", "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif'
     )
   }
 

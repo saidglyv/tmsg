@@ -38,6 +38,7 @@ export function SyncStatusIndicator({ onOpenAuth }: SyncStatusIndicatorProps) {
   const setShowAuthModal = useSyncStore((s) => s.setShowAuthModal)
 
   const displayName = useSettingsStore((s) => s.cloud.displayName)
+  const timeFormat = useSettingsStore((s) => s.cloud.timeFormat)
   const openSettings = useSettingsStore((s) => s.openSettings)
 
   const formatSyncTime = (iso: string | null): string => {
@@ -46,6 +47,7 @@ export function SyncStatusIndicator({ onOpenAuth }: SyncStatusIndicatorProps) {
       return new Date(iso).toLocaleTimeString(locale, {
         hour: '2-digit',
         minute: '2-digit',
+        hour12: timeFormat === '12h',
       })
     } catch {
       return ''
