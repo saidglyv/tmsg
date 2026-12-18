@@ -23,21 +23,22 @@ interface ResponsiveModalProps {
   desktopClassName?: string
 }
 
-export function useIsMobileViewport(): boolean {
-  const [isMobile, setIsMobile] = useState<boolean>(() => {
+export function useIsMobileViewport(maxWidthPx = 767): boolean {
+  const query = `(max-width: ${maxWidthPx}px)`
+  const [matches, setMatches] = useState<boolean>(() => {
     if (typeof window === 'undefined') return false
-    return window.matchMedia('(max-width: 767px)').matches
+    return window.matchMedia(query).matches
   })
 
   useEffect(() => {
     if (typeof window === 'undefined' || !window.matchMedia) return
-    const mq = window.matchMedia('(max-width: 767px)')
-    const onChange = (e: MediaQueryListEvent) => setIsMobile(e.matches)
+    const mq = window.matchMedia(query)
+    const onChange = (e: MediaQueryListEvent) => setMatches(e.matches)
     mq.addEventListener('change', onChange)
     return () => mq.removeEventListener('change', onChange)
-  }, [])
+  }, [query])
 
-  return isMobile
+  return matches
 }
 
 export function ResponsiveModal({

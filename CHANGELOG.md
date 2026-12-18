@@ -5,6 +5,25 @@ All notable changes to `tmsg` are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.0.1] - 2026-12-18
+
+### Security
+- Enabled a strict Content Security Policy (CSP) in `src-tauri/tauri.conf.json` and moved the pre-paint theme boot script to an external asset (`public/theme-boot.js`).
+- Enforced `target="_blank"` and `rel="noopener noreferrer"` on Markdown links rendered inside task notes and all external links.
+- Hardened Supabase database privileges (`REVOKE ALL` from `anon`, revoked public `EXECUTE` on `rls_auto_enable()`, aligned `habits.unit` default to `'times'`) and transitioned tables/upserts to composite `(user_id, id)` keys to eliminate multi-user primary-key collisions.
+- Added strict element-level schema validation/normalization when importing JSON backups and neutralized CSV spreadsheet formula injection prefixes (`=`, `+`, `-`, `@`).
+- Scoped GitHub Actions `build.yml` permissions to `contents: read` globally (`contents: write` only on `publish-release`), passed Android signing passwords via `env:`, added `EXIT` trap cleanup for temporary keystores, and narrowed `src-tauri/capabilities/desktop.json` to window-only permissions.
+
+### Fixed
+- Replaced deterministic demo seed IDs with random UUIDs and epoch seed timestamps so signing into an existing cloud account never collides with or overwrites cloud data.
+- Fixed an IndexedDB sync queue race condition in `flushQueue()` by removing queued items only when the stored `updatedAt` still matches the flushed version.
+- Added full local workspace isolation on sign-out / account switch plus a `Full Workspace Wipe` action in Settings → Data.
+- Gated `startupView` and `rolloverOverdueTasks()` strictly behind IndexedDB store hydration (`hasHydrated`).
+- Improved WCAG foreground contrast calculation for light accent colors (Sky, Emerald, Teal, Amber) and bundled `@fontsource-variable/inter` locally.
+- Tightened multilingual NLP parsing so numeric tokens (`#42`, `2h`, `8h`) and ambiguous short weekday words (`sun`, `mer`, `bazar`) no longer false-trigger in normal task titles.
+- Fixed global shortcuts firing while typing inside inputs, blocked binding single-letter global shortcuts without modifiers, fixed cross-midnight task reminders, and respected 12h/24h time format across timestamps.
+- Polished mobile & desktop UI: hid duplicate desktop Quick Add on mobile, scoped FAB to Tasks view (hidden during Undo/Bulk Selection), elevated `UndoToast` above `BulkActionBar`, removed completed tasks from bulk selection, hid empty `TaskDetailPanel` in Kanban and compact widths, displayed real due times in Calendar blocks, fixed Android Back stack unwinding, aligned Pomodoro duration inputs across all 7 languages, localized remaining `aria-label`s, and removed duplicate priority flag icon.
+
 ## [1.0.0] - 2026-12-17
 
 ### Added

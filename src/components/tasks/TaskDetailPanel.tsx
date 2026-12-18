@@ -46,7 +46,7 @@ import {
   getRecurrenceOptions,
 } from '@/lib/constants'
 import { addDaysISO, formatDuration, getTodayISO } from '@/lib/date-utils'
-import { cn } from '@/lib/utils'
+import { SEED_EPOCH_ISO, cn } from '@/lib/utils'
 import { useFocusStore } from '@/stores/useFocusStore'
 import { useSettingsStore } from '@/stores/useSettingsStore'
 import { useTaskStore } from '@/stores/useTaskStore'
@@ -714,14 +714,20 @@ export function TaskDetailPanel({ task, onClose, className }: TaskDetailPanelPro
         </div>
       </div>
 
-      <div className="flex shrink-0 items-center justify-between border-t border-border/70 px-4 py-2 text-[11px] text-muted-foreground">
-        <span>
-          {t.tasks.createdAt}: {formatTimestamp(task.created_at)}
-        </span>
-        <span>
-          {t.tasks.updatedAt}: {formatTimestamp(task.updated_at)}
-        </span>
-      </div>
+      {(task.created_at !== SEED_EPOCH_ISO || task.updated_at !== SEED_EPOCH_ISO) && (
+        <div className="flex shrink-0 items-center justify-between border-t border-border/70 px-4 py-2 text-[11px] text-muted-foreground">
+          {task.created_at !== SEED_EPOCH_ISO && (
+            <span>
+              {t.tasks.createdAt}: {formatTimestamp(task.created_at)}
+            </span>
+          )}
+          {task.updated_at !== SEED_EPOCH_ISO && (
+            <span>
+              {t.tasks.updatedAt}: {formatTimestamp(task.updated_at)}
+            </span>
+          )}
+        </div>
+      )}
 
       <Dialog open={confirmDeleteOpen} onOpenChange={setConfirmDeleteOpen}>
         <DialogContent className="sm:max-w-sm">

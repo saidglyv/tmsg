@@ -7,7 +7,7 @@ on:
       - 'v*'
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   group: build-${{ github.ref }}
@@ -81,7 +81,7 @@ jobs:
 
       - name: Upload Windows artifacts (.exe / .msi)
         if: matrix.platform == 'windows'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: tmsg-windows
           if-no-files-found: error
@@ -91,7 +91,7 @@ jobs:
 
       - name: Upload Linux artifacts (.AppImage / .deb)
         if: matrix.platform == 'linux'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: tmsg-linux
           if-no-files-found: error
@@ -197,28 +197,31 @@ jobs:
           "${BUILD_TOOLS_DIR}/zipalign" -f -p 4 "${RAW_APK}" "${ALIGNED_APK}"
 
           if [ -n "${ANDROID_KEYSTORE_BASE64:-}" ] && [ -n "${ANDROID_KEY_ALIAS:-}" ] && [ -n "${ANDROID_STORE_PASSWORD:-}" ]; then
+            trap 'rm -f /tmp/release.keystore /tmp/ci-adhoc.keystore' EXIT
             echo "${ANDROID_KEYSTORE_BASE64}" | base64 --decode > /tmp/release.keystore
-            KEY_PASS="${ANDROID_KEY_PASSWORD:-${ANDROID_STORE_PASSWORD}}"
+            export KEY_PASS="${ANDROID_KEY_PASSWORD:-${ANDROID_STORE_PASSWORD}}"
             "${BUILD_TOOLS_DIR}/apksigner" sign \
               --ks /tmp/release.keystore \
               --ks-key-alias "${ANDROID_KEY_ALIAS}" \
-              --ks-pass "pass:${ANDROID_STORE_PASSWORD}" \
-              --key-pass "pass:${KEY_PASS}" \
+              --ks-pass "env:ANDROID_STORE_PASSWORD" \
+              --key-pass "env:KEY_PASS" \
               --out "${SIGNED_APK}" \
               "${ALIGNED_APK}"
             rm -f /tmp/release.keystore
           else
+            trap 'rm -f /tmp/release.keystore /tmp/ci-adhoc.keystore' EXIT
+            export ADHOC_PASS="android"
             keytool -genkeypair -v \
               -keystore /tmp/ci-adhoc.keystore \
               -alias tmsg \
               -keyalg RSA -keysize 2048 -validity 10000 \
-              -storepass android -keypass android \
+              -storepass:env ADHOC_PASS -keypass:env ADHOC_PASS \
               -dname "CN=tmsg, OU=CI, O=tmsg, L=Unknown, S=Unknown, C=US"
             "${BUILD_TOOLS_DIR}/apksigner" sign \
               --ks /tmp/ci-adhoc.keystore \
               --ks-key-alias tmsg \
-              --ks-pass pass:android \
-              --key-pass pass:android \
+              --ks-pass "env:ADHOC_PASS" \
+              --key-pass "env:ADHOC_PASS" \
               --out "${SIGNED_APK}" \
               "${ALIGNED_APK}"
             rm -f /tmp/ci-adhoc.keystore
@@ -229,7 +232,7 @@ jobs:
           ls -lh "${SIGNED_APK}"
 
       - name: Upload Android APK artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: tmsg-android
           if-no-files-found: error
@@ -240,10 +243,12 @@ jobs:
     needs: [build-desktop, build-android]
     if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-24.04
+    permissions:
+      contents: write
 
     steps:
       - name: Download build artifacts
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           path: release-assets
           merge-multiple: true
@@ -255,7 +260,7 @@ jobs:
           ls -lh release-files
 
       - name: Create or update GitHub Release
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@v3
         with:
           files: release-files/*
           generate_release_notes: true

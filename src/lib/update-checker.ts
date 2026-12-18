@@ -1,6 +1,6 @@
 import { create } from 'zustand'
 
-export const APP_VERSION = '1.0.0'
+export const APP_VERSION = '1.0.1'
 const GITHUB_LATEST_RELEASE_URL = 'https://api.github.com/repos/saidglyv/tmsg/releases/latest'
 const RELEASES_FALLBACK_URL = 'https://github.com/saidglyv/tmsg/releases'
 const UPDATE_CACHE_KEY = 'tmsg-update-check-v1'

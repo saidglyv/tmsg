@@ -3,6 +3,7 @@
   <h1>tmsg</h1>
   <p>Offline-first cross-platform task manager built with Tauri 2, React, TypeScript, and Supabase.</p>
   <p>
+    <a href="https://github.com/saidglyv/tmsg/releases/latest"><img src="https://img.shields.io/github/v/release/saidglyv/tmsg?color=5b6cf9&label=release" alt="Latest Release" /></a>
     <a href="https://github.com/saidglyv/tmsg/actions/workflows/ci.yml"><img src="https://github.com/saidglyv/tmsg/actions/workflows/ci.yml/badge.svg" alt="CI" /></a>
     <a href="https://github.com/saidglyv/tmsg/actions/workflows/build.yml"><img src="https://github.com/saidglyv/tmsg/actions/workflows/build.yml/badge.svg" alt="Build & Release" /></a>
     <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue.svg" alt="MIT License" /></a>
@@ -11,13 +12,25 @@
 
 `tmsg` is a lightweight personal task manager and focus workspace targeting Windows, Linux, and Android from a single TypeScript and Rust codebase. It uses Tauri 2 and system WebViews instead of bundling Electron, stores all data locally in IndexedDB first for instant offline operation, and optionally synchronizes across devices through Supabase PostgreSQL with Row Level Security.
 
+## Download
+
+Prebuilt installers and packages for every platform are published on [**GitHub Releases**](https://github.com/saidglyv/tmsg/releases/latest):
+
+| Platform | Package Formats |
+| :--- | :--- |
+| **Windows** (x64) | `.exe` (NSIS installer) · `.msi` |
+| **Linux** (x64) | `.AppImage` · `.deb` |
+| **Android** (universal) | `.apk` |
+
 ## Screenshots
 
 ![Desktop Dark Workspace](docs/screenshots/desktop-dark.png)
 
-| Eisenhower Matrix & Planning | Android Mobile UI |
-| :---: | :---: |
-| ![Desktop Eisenhower Matrix](docs/screenshots/desktop-views.png) | ![Mobile Interface](docs/screenshots/mobile-view.png) |
+<p align="center">
+  <img src="docs/screenshots/desktop-views.png" alt="Desktop Eisenhower Matrix" height="380" />
+  &nbsp;&nbsp;
+  <img src="docs/screenshots/mobile-view.png" alt="Android Mobile Interface" height="380" />
+</p>
 
 ## Core Capabilities
 

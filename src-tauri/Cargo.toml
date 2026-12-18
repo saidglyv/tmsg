@@ -1,6 +1,6 @@
 [package]
 name = "tmsg"
-version = "1.0.0"
+version = "1.0.1"
 description = "tmsg — Personal Workspace & Task Manager"
 authors = ["saidglyv"]
 edition = "2021"

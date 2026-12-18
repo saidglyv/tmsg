@@ -54,6 +54,7 @@ export function App() {
   const { t } = useTranslation()
   const reduceMotion = useShouldReduceMotion()
   const isMobile = useIsMobileViewport()
+  const isCompactDetail = useIsMobileViewport(1023)
 
   const tasks = useTaskStore((s) => s.tasks)
   const activeView = useTaskStore((s) => s.activeView)
@@ -563,7 +564,7 @@ export function App() {
             <div
               className={
                 selectedTask !== null
-                  ? 'hidden h-full w-[340px] shrink-0 border-l border-border/80 md:block lg:w-[390px] xl:w-[416px]'
+                  ? 'hidden h-full w-[380px] shrink-0 border-l border-border/80 lg:block xl:w-[416px]'
                   : 'hidden h-full w-[380px] shrink-0 border-l border-border/80 xl:block xl:w-[416px]'
               }
             >
@@ -574,18 +575,20 @@ export function App() {
             </div>
           )}
 
-        {/* Mobile Task Detail Bottom Sheet with swipe-down dismissal */}
+        {/* Mobile / Compact Task Detail Sheet (bottom drawer on phones, right drawer on tablets) */}
         <Sheet
-          open={isMobile && activeSection === 'tasks' && selectedTask !== null}
+          open={isCompactDetail && activeSection === 'tasks' && selectedTask !== null}
           onOpenChange={(open) => {
             if (!open) selectTask(null)
           }}
         >
           <SheetContent
-            side="bottom"
-            showHandle
+            side={isMobile ? 'bottom' : 'right'}
+            showHandle={isMobile}
             onSwipeClose={() => selectTask(null)}
-            className="h-[88dvh] overflow-hidden p-0"
+            className={
+              isMobile ? 'h-[88dvh] overflow-hidden p-0' : 'overflow-hidden p-0'
+            }
           >
             <SheetTitle className="sr-only">{t.nav.tasks}</SheetTitle>
             <SheetDescription className="sr-only">
