@@ -530,6 +530,9 @@ export interface Translations {
       clearCacheDone: string
       resetFactoryBtn: string
       confirmResetFactory: string
+      wipeWorkspaceBtn: string
+      confirmWipeWorkspace: string
+      wipeWorkspaceDone: string
     }
     aboutTab: {
       aboutDesc: string

@@ -532,6 +532,9 @@ export const es: Translations = {
       clearCacheDone: 'Caché local limpiada.',
       resetFactoryBtn: 'Restablecer ajustes de fábrica',
       confirmResetFactory: '¿Restablecer todos los ajustes a sus valores originales?',
+      wipeWorkspaceBtn: 'Borrar todos los datos locales',
+      confirmWipeWorkspace: '¿Eliminar permanentemente todas las tareas, proyectos, hábitos, sesiones y cachés locales en este dispositivo?',
+      wipeWorkspaceDone: 'Todos los datos locales y cachés han sido borrados.',
     },
     aboutTab: {
       aboutDesc: 'Espacio multiplataforma offline-first para tareas, enfoque, hábitos y analítica.',

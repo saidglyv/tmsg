@@ -5,11 +5,12 @@ import type {
 } from '@supabase/supabase-js'
 import { getDictionary } from '@/i18n'
 import {
+  clearAllIdbStores,
   clearSyncQueue,
   getAllSyncQueueItems,
   getSyncQueueCount,
   putSyncQueueItem,
-  removeSyncQueueItem,
+  removeSyncQueueItemIfUnchanged,
 } from '@/lib/idb-storage'
 import { isSupabaseConfigured, supabase } from '@/lib/supabase'
 import {
@@ -20,6 +21,7 @@ import {
   projectToDbRow,
   taskToDbRow,
 } from '@/lib/sync-mappers'
+import { SEED_EPOCH_ISO } from '@/lib/utils'
 import { useSettingsStore } from '@/stores/useSettingsStore'
 import { useSyncStore } from '@/stores/useSyncStore'
 import type {
@@ -59,6 +61,8 @@ export interface LocalSnapshot {
 export interface SyncStoreAdapter {
   isHydrated: () => boolean
   getLocalSnapshot: () => LocalSnapshot
+  prepareLocalForCloudMerge: (remote: RemoteDataset) => LocalSnapshot
+  resetLocalWorkspaceForAccountSwitch: () => void
   mergeRemoteDataset: (
     remote: RemoteDataset,
     pendingKeys: ReadonlySet<string>
@@ -77,6 +81,30 @@ const TABLE_PRIORITY: Readonly<Record<SyncTableName, number>> = {
   habits: 2,
   habit_logs: 3,
   focus_sessions: 4,
+}
+
+const LAST_SYNCED_USER_ID_KEY = 'tmsg-last-user-id-v1'
+
+function readLastSyncedUserId(): string | null {
+  if (typeof window === 'undefined') return null
+  try {
+    return window.localStorage.getItem(LAST_SYNCED_USER_ID_KEY)
+  } catch {
+    return null
+  }
+}
+
+function writeLastSyncedUserId(userId: string | null): void {
+  if (typeof window === 'undefined') return
+  try {
+    if (userId) {
+      window.localStorage.setItem(LAST_SYNCED_USER_ID_KEY, userId)
+    } else {
+      window.localStorage.removeItem(LAST_SYNCED_USER_ID_KEY)
+    }
+  } catch {
+    // Ignore restricted storage errors
+  }
 }
 
 function makeQueueKey(table: SyncTableName, recordId: string): string {
@@ -201,9 +229,15 @@ class OfflineSyncEngine {
           : undefined
 
       const changedUser = this.userId !== nextUserId
+      const prevPersistedUserId = readLastSyncedUserId()
       this.userId = nextUserId
 
       if (nextUserId) {
+        if (prevPersistedUserId && prevPersistedUserId !== nextUserId) {
+          void clearSyncQueue()
+          this.adapter?.resetLocalWorkspaceForAccountSwitch()
+        }
+        writeLastSyncedUserId(nextUserId)
         useSyncStore.getState().setUser({
           id: nextUserId,
           email: nextEmail,
@@ -358,16 +392,38 @@ class OfflineSyncEngine {
     this.unsubscribeRealtime()
     this.userId = null
     this.pendingSettingsPayload = null
+    writeLastSyncedUserId(null)
     if (supabase) {
       await supabase.auth.signOut().catch(() => {
         // Ignore network errors when signing out locally
       })
     }
     await clearSyncQueue()
+    this.adapter?.resetLocalWorkspaceForAccountSwitch()
     useSyncStore.getState().setPendingCount(0)
     useSyncStore.getState().setLastError(null)
     useSyncStore.getState().setLastSyncedAt(null)
     useSyncStore.getState().setUser(null)
+    useSyncStore.getState().setLocalOnlyMode(true)
+  }
+
+  async wipeLocalWorkspace(): Promise<void> {
+    this.unsubscribeRealtime()
+    this.userId = null
+    this.pendingSettingsPayload = null
+    if (supabase) {
+      await supabase.auth.signOut().catch(() => {
+        // Ignore network errors when wiping locally
+      })
+    }
+    await clearAllIdbStores()
+    useSettingsStore.getState().resetFactorySettings()
+    this.adapter?.resetLocalWorkspaceForAccountSwitch()
+    useSyncStore.getState().setPendingCount(0)
+    useSyncStore.getState().setLastError(null)
+    useSyncStore.getState().setLastSyncedAt(null)
+    useSyncStore.getState().setUser(null)
+    useSyncStore.getState().setLocalOnlyMode(true)
   }
 
   scheduleSettingsPush(settings: CloudSettings, updatedAt: string): void {
@@ -554,7 +610,7 @@ class OfflineSyncEngine {
 
         const { error } = await supabase
           .from(item.table)
-          .upsert(rowWithUser, { onConflict: 'id' })
+          .upsert(rowWithUser, { onConflict: 'user_id,id' })
 
         if (error) {
           if (isLikelyNetworkError(error)) {
@@ -574,7 +630,7 @@ class OfflineSyncEngine {
           return false
         }
 
-        await removeSyncQueueItem(item.queueKey)
+        await removeSyncQueueItemIfUnchanged(item.queueKey, item.updatedAt)
         await this.refreshPendingCount()
       }
 
@@ -702,23 +758,28 @@ class OfflineSyncEngine {
       const pendingItems = await getAllSyncQueueItems()
       const pendingKeys = new Set(pendingItems.map((i) => i.queueKey))
 
-      const localBeforeMerge = this.adapter.getLocalSnapshot()
+      const localBeforeMerge = this.adapter.prepareLocalForCloudMerge(remote)
       const toPush: SyncQueueItem[] = []
       const nowIso = new Date().toISOString()
 
       const remoteProjectMap = new Map(remote.projects.map((r) => [r.id, r]))
       for (const project of localBeforeMerge.projects) {
         const rem = remoteProjectMap.get(project.id)
-        const localUpdated = project.updated_at ?? project.created_at ?? nowIso
-        if (!rem || (!rem.deleted_at && localUpdated > rem.updated_at)) {
-          const row = projectToDbRow(project, null)
+        const rawUpdated = project.updated_at ?? project.created_at ?? nowIso
+        const localUpdated = rawUpdated === SEED_EPOCH_ISO ? nowIso : rawUpdated
+        if (!rem || (!rem.deleted_at && rawUpdated > rem.updated_at)) {
+          const normalizedProj =
+            rawUpdated === SEED_EPOCH_ISO
+              ? { ...project, created_at: nowIso, updated_at: nowIso }
+              : project
+          const row = projectToDbRow(normalizedProj, null)
           toPush.push({
             queueKey: makeQueueKey('projects', project.id),
             table: 'projects',
             recordId: project.id,
             operation: 'upsert',
             payload: row,
-            updatedAt: row.updated_at,
+            updatedAt: localUpdated,
             createdAt: nowIso,
             retryCount: 0,
           })
@@ -729,7 +790,11 @@ class OfflineSyncEngine {
       for (const task of localBeforeMerge.tasks) {
         const rem = remoteTaskMap.get(task.id)
         if (!rem || (!rem.deleted_at && task.updated_at > rem.updated_at)) {
-          const row = taskToDbRow(task, null)
+          const normalizedTask =
+            task.updated_at === SEED_EPOCH_ISO
+              ? { ...task, created_at: nowIso, updated_at: nowIso }
+              : task
+          const row = taskToDbRow(normalizedTask, null)
           toPush.push({
             queueKey: makeQueueKey('tasks', task.id),
             table: 'tasks',
@@ -747,9 +812,14 @@ class OfflineSyncEngine {
       const remoteLogMap = new Map(remote.habitLogs.map((r) => [r.id, r]))
       for (const habit of localBeforeMerge.habits) {
         const rem = remoteHabitMap.get(habit.id)
-        const localUpdated = habit.updated_at ?? habit.created_at
-        if (!rem || (!rem.deleted_at && localUpdated > rem.updated_at)) {
-          const row = habitToDbRow(habit, null)
+        const rawUpdated = habit.updated_at ?? habit.created_at
+        const effectiveUpdated = rawUpdated === SEED_EPOCH_ISO ? nowIso : rawUpdated
+        if (!rem || (!rem.deleted_at && rawUpdated > rem.updated_at)) {
+          const normalizedHabit =
+            rawUpdated === SEED_EPOCH_ISO
+              ? { ...habit, created_at: nowIso, updated_at: nowIso }
+              : habit
+          const row = habitToDbRow(normalizedHabit, null)
           toPush.push({
             queueKey: makeQueueKey('habits', habit.id),
             table: 'habits',
@@ -767,8 +837,13 @@ class OfflineSyncEngine {
             if (count <= 0) continue
             const logId = makeHabitLogId(habit.id, logDate)
             const remLog = remoteLogMap.get(logId)
-            if (!remLog) {
-              const row = habitLogToDbRow(habit.id, logDate, count, localUpdated, null)
+            if (
+              !remLog ||
+              (!remLog.deleted_at &&
+                remLog.count !== count &&
+                rawUpdated > remLog.updated_at)
+            ) {
+              const row = habitLogToDbRow(habit.id, logDate, count, effectiveUpdated, null)
               toPush.push({
                 queueKey: makeQueueKey('habit_logs', logId),
                 table: 'habit_logs',

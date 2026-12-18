@@ -49,6 +49,7 @@ interface FocusStoreState {
   toggleNoisePlaying: () => void
   deleteSession: (id: string) => void
   importFocusSessions: (sessions: FocusSession[], mode: 'merge' | 'replace') => void
+  resetToFreshSeed: () => void
 
   // Remote sync actions (bypass local sync queue)
   applyRemoteSessions: (sessions: FocusSession[]) => void
@@ -360,6 +361,24 @@ export const useFocusStore = create<FocusStoreState>()(
           focus_sessions: Array.from(map.values()).sort((a, b) =>
             b.completed_at.localeCompare(a.completed_at)
           ),
+        })
+      },
+
+      resetToFreshSeed: () => {
+        ambientAudio.stop()
+        const durations = getInitialDurations()
+        set({
+          mode: 'focus',
+          durations,
+          remainingSeconds: durations.focus * 60,
+          isRunning: false,
+          endTimeMs: null,
+          sessionStartedAt: null,
+          completedFocusCount: 0,
+          linkedTaskId: null,
+          noiseType: 'off',
+          noisePlaying: false,
+          focus_sessions: [],
         })
       },
 

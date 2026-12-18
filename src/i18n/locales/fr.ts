@@ -532,6 +532,9 @@ export const fr: Translations = {
       clearCacheDone: 'Cache local vidé.',
       resetFactoryBtn: "Réinitialiser les paramètres d'usine",
       confirmResetFactory: 'Rétablir tous les paramètres à leurs valeurs par défaut ?',
+      wipeWorkspaceBtn: 'Effacer toutes les données locales',
+      confirmWipeWorkspace: 'Supprimer définitivement toutes les tâches, projets, habitudes, sessions et caches locaux de cet appareil ?',
+      wipeWorkspaceDone: 'Toutes les données locales et caches ont été effacés.',
     },
     aboutTab: {
       aboutDesc: 'Espace de productivité multiplateforme hors ligne pour tâches, focus, habitudes et analytique.',

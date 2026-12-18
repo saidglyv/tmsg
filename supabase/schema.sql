@@ -10,11 +10,11 @@
 --   6. public.user_settings
 --
 -- Features:
---   - Per-user ownership via user_id uuid references auth.users(id)
+--   - Tenant-isolated composite primary keys (user_id, id) + unique indexes
 --   - Offline-first conflict resolution via updated_at
 --   - Soft deletes via deleted_at
 --   - Strict Row Level Security (RLS) scoped to authenticated users
---     with (select auth.uid()) initPlan optimization
+--     with (select auth.uid()) initPlan optimization and anon privileges revoked
 --   - Supabase Realtime publication enabled for all tables
 -- ============================================================================
 
@@ -35,7 +35,7 @@ $$;
 -- 1. PROJECTS
 -- ============================================================================
 create table if not exists public.projects (
-  id text primary key,
+  id text not null,
   user_id uuid not null references auth.users(id) on delete cascade,
   name text not null,
   color text not null default '#5e7bff',
@@ -43,9 +43,11 @@ create table if not exists public.projects (
   sort_order integer not null default 0,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
-  deleted_at timestamptz
+  deleted_at timestamptz,
+  primary key (user_id, id)
 );
 
+create unique index if not exists uq_projects_user_id_id on public.projects (user_id, id);
 create index if not exists idx_projects_user_updated on public.projects (user_id, updated_at desc);
 
 drop trigger if exists trg_projects_updated_at on public.projects;
@@ -57,9 +59,9 @@ create trigger trg_projects_updated_at
 -- 2. TASKS
 -- ============================================================================
 create table if not exists public.tasks (
-  id text primary key,
+  id text not null,
   user_id uuid not null references auth.users(id) on delete cascade,
-  project_id text references public.projects(id) on delete set null,
+  project_id text,
   title text not null,
   description_md text not null default '',
   due_date date,
@@ -77,7 +79,9 @@ create table if not exists public.tasks (
   sort_order integer not null default 0,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
-  deleted_at timestamptz
+  deleted_at timestamptz,
+  primary key (user_id, id),
+  foreign key (user_id, project_id) references public.projects (user_id, id) on delete set null (project_id)
 );
 
 alter table public.tasks
@@ -87,8 +91,9 @@ alter table public.tasks
   add column if not exists subtasks jsonb not null default '[]'::jsonb,
   add column if not exists recurrence text;
 
+create unique index if not exists uq_tasks_user_id_id on public.tasks (user_id, id);
 create index if not exists idx_tasks_user_updated on public.tasks (user_id, updated_at desc);
-create index if not exists idx_tasks_project_id on public.tasks (project_id);
+create index if not exists idx_tasks_user_project on public.tasks (user_id, project_id);
 
 drop trigger if exists trg_tasks_updated_at on public.tasks;
 create trigger trg_tasks_updated_at
@@ -99,7 +104,7 @@ create trigger trg_tasks_updated_at
 -- 3. HABITS
 -- ============================================================================
 create table if not exists public.habits (
-  id text primary key,
+  id text not null,
   user_id uuid not null references auth.users(id) on delete cascade,
   name text not null,
   icon text not null default 'flame',
@@ -109,9 +114,13 @@ create table if not exists public.habits (
   sort_order integer not null default 0,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
-  deleted_at timestamptz
+  deleted_at timestamptz,
+  primary key (user_id, id)
 );
 
+alter table public.habits alter column unit set default 'times';
+
+create unique index if not exists uq_habits_user_id_id on public.habits (user_id, id);
 create index if not exists idx_habits_user_updated on public.habits (user_id, updated_at desc);
 
 drop trigger if exists trg_habits_updated_at on public.habits;
@@ -123,19 +132,22 @@ create trigger trg_habits_updated_at
 -- 4. HABIT LOGS
 -- ============================================================================
 create table if not exists public.habit_logs (
-  id text primary key,
+  id text not null,
   user_id uuid not null references auth.users(id) on delete cascade,
-  habit_id text not null references public.habits(id) on delete cascade,
+  habit_id text not null,
   log_date date not null,
   count integer not null default 0 check (count >= 0),
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
   deleted_at timestamptz,
-  unique (user_id, habit_id, log_date)
+  primary key (user_id, id),
+  unique (user_id, habit_id, log_date),
+  foreign key (user_id, habit_id) references public.habits (user_id, id) on delete cascade
 );
 
+create unique index if not exists uq_habit_logs_user_id_id on public.habit_logs (user_id, id);
 create index if not exists idx_habit_logs_user_updated on public.habit_logs (user_id, updated_at desc);
-create index if not exists idx_habit_logs_habit_id on public.habit_logs (habit_id);
+create index if not exists idx_habit_logs_user_habit on public.habit_logs (user_id, habit_id);
 
 drop trigger if exists trg_habit_logs_updated_at on public.habit_logs;
 create trigger trg_habit_logs_updated_at
@@ -146,9 +158,9 @@ create trigger trg_habit_logs_updated_at
 -- 5. FOCUS SESSIONS (Pomodoro)
 -- ============================================================================
 create table if not exists public.focus_sessions (
-  id text primary key,
+  id text not null,
   user_id uuid not null references auth.users(id) on delete cascade,
-  task_id text references public.tasks(id) on delete set null,
+  task_id text,
   task_title text,
   mode text not null default 'focus' check (mode in ('focus', 'short_break', 'long_break')),
   duration_min integer not null check (duration_min > 0),
@@ -157,11 +169,14 @@ create table if not exists public.focus_sessions (
   session_date date not null,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
-  deleted_at timestamptz
+  deleted_at timestamptz,
+  primary key (user_id, id),
+  foreign key (user_id, task_id) references public.tasks (user_id, id) on delete set null (task_id)
 );
 
+create unique index if not exists uq_focus_sessions_user_id_id on public.focus_sessions (user_id, id);
 create index if not exists idx_focus_sessions_user_updated on public.focus_sessions (user_id, updated_at desc);
-create index if not exists idx_focus_sessions_task_id on public.focus_sessions (task_id);
+create index if not exists idx_focus_sessions_user_task on public.focus_sessions (user_id, task_id);
 
 drop trigger if exists trg_focus_sessions_updated_at on public.focus_sessions;
 create trigger trg_focus_sessions_updated_at
@@ -186,6 +201,15 @@ create trigger trg_user_settings_updated_at
 -- ============================================================================
 -- DATA API PRIVILEGES & ROW LEVEL SECURITY (RLS)
 -- ============================================================================
+revoke all on table
+  public.projects,
+  public.tasks,
+  public.habits,
+  public.habit_logs,
+  public.focus_sessions,
+  public.user_settings
+from anon;
+
 grant select, insert, update, delete on table
   public.projects,
   public.tasks,
@@ -194,6 +218,19 @@ grant select, insert, update, delete on table
   public.focus_sessions,
   public.user_settings
 to authenticated;
+
+do $$
+begin
+  if exists (
+    select 1
+    from pg_proc p
+    join pg_namespace n on n.oid = p.pronamespace
+    where n.nspname = 'public' and p.proname = 'rls_auto_enable'
+  ) then
+    execute 'revoke execute on function public.rls_auto_enable() from public, anon, authenticated';
+  end if;
+end
+$$;
 
 -- Projects RLS
 alter table public.projects enable row level security;

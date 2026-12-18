@@ -532,6 +532,9 @@ export const de: Translations = {
       clearCacheDone: 'Lokaler Cache geleert.',
       resetFactoryBtn: 'Einstellungen auf Werkseinstellungen zurücksetzen',
       confirmResetFactory: 'Alle Einstellungen auf Standardwerte zurücksetzen?',
+      wipeWorkspaceBtn: 'Alle lokalen Arbeitsbereichsdaten löschen',
+      confirmWipeWorkspace: 'Alle lokalen Aufgaben, Projekte, Gewohnheiten, Sitzungen und Caches auf diesem Gerät endgültig löschen?',
+      wipeWorkspaceDone: 'Alle lokalen Daten und Caches wurden gelöscht.',
     },
     aboutTab: {
       aboutDesc: 'Plattformübergreifender Offline-First-Arbeitsbereich für Aufgaben, Fokus, Gewohnheiten und Analytik.',

@@ -1,9 +1,75 @@
-import { getTodayISO } from '@/lib/date-utils'
+import { getTodayISO, parseISODate, timeStringToMinutes } from '@/lib/date-utils'
+import { APP_VERSION } from '@/lib/update-checker'
 import { useFocusStore } from '@/stores/useFocusStore'
 import { useHabitsStore } from '@/stores/useHabitsStore'
 import { useSettingsStore } from '@/stores/useSettingsStore'
 import { useTaskStore } from '@/stores/useTaskStore'
-import type { FocusSession, Habit, Project, Task, TmsgBackupPayload } from '@/types'
+import type {
+  FocusSession,
+  Habit,
+  HabitIconName,
+  PomodoroMode,
+  Priority,
+  Project,
+  ProjectIconName,
+  Recurrence,
+  Subtask,
+  Task,
+  TaskStatus,
+  TmsgBackupPayload,
+} from '@/types'
+
+const VALID_PROJECT_ICONS: ReadonlySet<string> = new Set<ProjectIconName>([
+  'folder',
+  'briefcase',
+  'home',
+  'star',
+  'heart',
+  'book',
+  'code',
+  'dumbbell',
+  'shopping-cart',
+  'plane',
+  'music',
+  'sparkles',
+])
+
+const VALID_HABIT_ICONS: ReadonlySet<string> = new Set<HabitIconName>([
+  'flame',
+  'droplets',
+  'book-open',
+  'dumbbell',
+  'brain',
+  'moon',
+  'coffee',
+  'footprints',
+  'apple',
+  'code',
+  'music',
+  'heart',
+])
+
+const VALID_RECURRENCES: ReadonlySet<string> = new Set([
+  'daily',
+  'weekdays',
+  'weekly',
+  'monthly',
+  'yearly',
+])
+
+const VALID_POMODORO_MODES: ReadonlySet<string> = new Set<PomodoroMode>([
+  'focus',
+  'short_break',
+  'long_break',
+])
+
+function isPlainRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
+
+function isNonEmptyString(value: unknown): value is string {
+  return typeof value === 'string' && value.trim().length > 0
+}
 
 function triggerFileDownload(filename: string, content: string, mimeType: string): void {
   const blob = new Blob([content], { type: mimeType })
@@ -34,7 +100,7 @@ export function buildBackupPayload(
 
   return {
     app: 'tmsg',
-    version: '1.0.0',
+    version: APP_VERSION,
     exported_at: exportedAt,
     projects: taskState.projects,
     tasks: taskState.tasks,
@@ -127,11 +193,16 @@ export function exportTasksMarkdown(): void {
   )
 }
 
-function escapeCsvCell(value: string): string {
-  if (/[",\n\r]/.test(value)) {
-    return `"${value.replace(/"/g, '""')}"`
+/**
+ * Escapes CSV cells per RFC-4180 and neutralizes spreadsheet formula prefixes
+ * (`=`, `+`, `-`, `@`, `\t`, `\r`) to prevent CSV Formula / DDE injection in Excel & Calc.
+ */
+export function escapeCsvCell(value: string): string {
+  const safe = /^[=+\-@\t\r]/.test(value) ? `'${value}` : value
+  if (/[",\n\r]/.test(safe)) {
+    return `"${safe.replace(/"/g, '""')}"`
   }
-  return value
+  return safe
 }
 
 export function formatTasksCsv(
@@ -197,27 +268,252 @@ export function exportTasksCsv(): void {
   triggerFileDownload(`tmsg-tasks-${getTodayISO()}.csv`, csvWithBom, 'text/csv;charset=utf-8')
 }
 
+function validateAndNormalizeProject(raw: unknown, index: number, nowIso: string): Project | null {
+  if (!isPlainRecord(raw)) return null
+  if (!isNonEmptyString(raw.id) || !isNonEmptyString(raw.name)) return null
+
+  const icon: ProjectIconName =
+    typeof raw.icon === 'string' && VALID_PROJECT_ICONS.has(raw.icon)
+      ? (raw.icon as ProjectIconName)
+      : 'folder'
+
+  const color =
+    typeof raw.color === 'string' && /^#[0-9a-fA-F]{6}$/.test(raw.color)
+      ? raw.color
+      : '#5e7bff'
+
+  const order = typeof raw.order === 'number' && Number.isFinite(raw.order) ? raw.order : index
+  const created_at = isNonEmptyString(raw.created_at) ? raw.created_at : nowIso
+  const updated_at = isNonEmptyString(raw.updated_at) ? raw.updated_at : created_at
+
+  return {
+    id: raw.id.trim(),
+    name: raw.name.trim(),
+    color,
+    icon,
+    order,
+    created_at,
+    updated_at,
+  }
+}
+
+function validateAndNormalizeTask(raw: unknown, index: number, nowIso: string): Task | null {
+  if (!isPlainRecord(raw)) return null
+  if (!isNonEmptyString(raw.id) || !isNonEmptyString(raw.title)) return null
+
+  const is_completed = Boolean(raw.is_completed)
+  const status: TaskStatus = is_completed
+    ? 'done'
+    : raw.status === 'in_progress'
+      ? 'in_progress'
+      : 'todo'
+
+  const priority: Priority =
+    raw.priority === 1 || raw.priority === 2 || raw.priority === 3 ? raw.priority : 0
+
+  const due_date =
+    typeof raw.due_date === 'string' && parseISODate(raw.due_date) ? raw.due_date : null
+  const due_time =
+    typeof raw.due_time === 'string' && timeStringToMinutes(raw.due_time) !== null
+      ? raw.due_time
+      : null
+
+  const duration_min =
+    typeof raw.duration_min === 'number' && Number.isFinite(raw.duration_min) && raw.duration_min > 0
+      ? Math.round(raw.duration_min)
+      : null
+
+  const recurrence: Recurrence =
+    typeof raw.recurrence === 'string' && VALID_RECURRENCES.has(raw.recurrence)
+      ? (raw.recurrence as Recurrence)
+      : null
+
+  const tags: string[] = Array.isArray(raw.tags)
+    ? raw.tags.filter((item): item is string => isNonEmptyString(item)).map((t) => t.trim())
+    : []
+
+  const subtasks: Subtask[] = []
+  if (Array.isArray(raw.subtasks)) {
+    for (const item of raw.subtasks) {
+      if (!isPlainRecord(item) || !isNonEmptyString(item.id) || !isNonEmptyString(item.title)) {
+        return null
+      }
+      subtasks.push({
+        id: item.id.trim(),
+        title: item.title.trim(),
+        is_completed: Boolean(item.is_completed),
+      })
+    }
+  }
+
+  const created_at = isNonEmptyString(raw.created_at) ? raw.created_at : nowIso
+  const updated_at = isNonEmptyString(raw.updated_at) ? raw.updated_at : created_at
+
+  return {
+    id: raw.id.trim(),
+    project_id: isNonEmptyString(raw.project_id) ? raw.project_id.trim() : null,
+    title: raw.title.trim(),
+    description_md: typeof raw.description_md === 'string' ? raw.description_md : '',
+    due_date,
+    due_time,
+    duration_min,
+    priority,
+    status,
+    tags,
+    is_completed,
+    completed_at: is_completed
+      ? isNonEmptyString(raw.completed_at)
+        ? raw.completed_at
+        : updated_at
+      : null,
+    recurrence,
+    subtasks,
+    focused_minutes:
+      typeof raw.focused_minutes === 'number' && Number.isFinite(raw.focused_minutes)
+        ? Math.max(0, Math.round(raw.focused_minutes))
+        : 0,
+    pomodoro_sessions:
+      typeof raw.pomodoro_sessions === 'number' && Number.isFinite(raw.pomodoro_sessions)
+        ? Math.max(0, Math.round(raw.pomodoro_sessions))
+        : 0,
+    order: typeof raw.order === 'number' && Number.isFinite(raw.order) ? raw.order : index,
+    created_at,
+    updated_at,
+  }
+}
+
+function validateAndNormalizeHabit(raw: unknown, index: number, nowIso: string): Habit | null {
+  if (!isPlainRecord(raw)) return null
+  if (!isNonEmptyString(raw.id) || !isNonEmptyString(raw.name)) return null
+  if (raw.logs !== undefined && !isPlainRecord(raw.logs)) return null
+
+  const icon: HabitIconName =
+    typeof raw.icon === 'string' && VALID_HABIT_ICONS.has(raw.icon)
+      ? (raw.icon as HabitIconName)
+      : 'flame'
+
+  const color =
+    typeof raw.color === 'string' && /^#[0-9a-fA-F]{6}$/.test(raw.color)
+      ? raw.color
+      : '#06b6d4'
+
+  const daily_goal =
+    typeof raw.daily_goal === 'number' && Number.isFinite(raw.daily_goal) && raw.daily_goal >= 1
+      ? Math.min(100, Math.round(raw.daily_goal))
+      : 1
+
+  const logs: Record<string, number> = {}
+  if (isPlainRecord(raw.logs)) {
+    for (const [k, v] of Object.entries(raw.logs)) {
+      if (parseISODate(k) && typeof v === 'number' && Number.isFinite(v) && v > 0) {
+        logs[k] = Math.round(v)
+      }
+    }
+  }
+
+  const created_at = isNonEmptyString(raw.created_at) ? raw.created_at : nowIso
+  const updated_at = isNonEmptyString(raw.updated_at) ? raw.updated_at : created_at
+
+  return {
+    id: raw.id.trim(),
+    name: raw.name.trim(),
+    icon,
+    color,
+    daily_goal,
+    unit: isNonEmptyString(raw.unit) ? raw.unit.trim() : 'times',
+    logs,
+    created_at,
+    updated_at,
+    order: typeof raw.order === 'number' && Number.isFinite(raw.order) ? raw.order : index,
+  }
+}
+
+function validateAndNormalizeSession(raw: unknown): FocusSession | null {
+  if (!isPlainRecord(raw)) return null
+  if (
+    !isNonEmptyString(raw.id) ||
+    !isNonEmptyString(raw.started_at) ||
+    !isNonEmptyString(raw.completed_at) ||
+    typeof raw.date !== 'string' ||
+    !parseISODate(raw.date) ||
+    typeof raw.duration_min !== 'number' ||
+    !Number.isFinite(raw.duration_min) ||
+    raw.duration_min <= 0
+  ) {
+    return null
+  }
+
+  const mode: PomodoroMode =
+    typeof raw.mode === 'string' && VALID_POMODORO_MODES.has(raw.mode)
+      ? (raw.mode as PomodoroMode)
+      : 'focus'
+
+  return {
+    id: raw.id.trim(),
+    task_id: isNonEmptyString(raw.task_id) ? raw.task_id.trim() : null,
+    task_title: isNonEmptyString(raw.task_title) ? raw.task_title.trim() : null,
+    mode,
+    duration_min: Math.round(raw.duration_min),
+    started_at: raw.started_at,
+    completed_at: raw.completed_at,
+    date: raw.date,
+    updated_at: isNonEmptyString(raw.updated_at) ? raw.updated_at : raw.completed_at,
+  }
+}
+
 export function importFromJsonBackupText(
   jsonText: string,
   mode: 'merge' | 'replace'
 ): { ok: boolean } {
   try {
     const parsed: unknown = JSON.parse(jsonText)
-    if (typeof parsed !== 'object' || parsed === null) {
+    if (!isPlainRecord(parsed)) {
       return { ok: false }
     }
 
-    const rec = parsed as Record<string, unknown>
-    if (!Array.isArray(rec.tasks) || !Array.isArray(rec.projects)) {
+    if (!Array.isArray(parsed.tasks) || !Array.isArray(parsed.projects)) {
+      return { ok: false }
+    }
+    if (parsed.habits !== undefined && !Array.isArray(parsed.habits)) {
+      return { ok: false }
+    }
+    if (parsed.focus_sessions !== undefined && !Array.isArray(parsed.focus_sessions)) {
       return { ok: false }
     }
 
-    const projects = rec.projects as Project[]
-    const tasks = rec.tasks as Task[]
-    const habits = Array.isArray(rec.habits) ? (rec.habits as Habit[]) : []
-    const sessions = Array.isArray(rec.focus_sessions)
-      ? (rec.focus_sessions as FocusSession[])
-      : []
+    const nowIso = new Date().toISOString()
+
+    const projects: Project[] = []
+    for (let i = 0; i < parsed.projects.length; i += 1) {
+      const normalized = validateAndNormalizeProject(parsed.projects[i], i, nowIso)
+      if (!normalized) return { ok: false }
+      projects.push(normalized)
+    }
+
+    const tasks: Task[] = []
+    for (let i = 0; i < parsed.tasks.length; i += 1) {
+      const normalized = validateAndNormalizeTask(parsed.tasks[i], i, nowIso)
+      if (!normalized) return { ok: false }
+      tasks.push(normalized)
+    }
+
+    const habits: Habit[] = []
+    if (Array.isArray(parsed.habits)) {
+      for (let i = 0; i < parsed.habits.length; i += 1) {
+        const normalized = validateAndNormalizeHabit(parsed.habits[i], i, nowIso)
+        if (!normalized) return { ok: false }
+        habits.push(normalized)
+      }
+    }
+
+    const sessions: FocusSession[] = []
+    if (Array.isArray(parsed.focus_sessions)) {
+      for (const item of parsed.focus_sessions) {
+        const normalized = validateAndNormalizeSession(item)
+        if (!normalized) return { ok: false }
+        sessions.push(normalized)
+      }
+    }
 
     useTaskStore.getState().importProjectsAndTasks(projects, tasks, mode)
 
@@ -229,8 +525,8 @@ export function importFromJsonBackupText(
       useFocusStore.getState().importFocusSessions(sessions, mode)
     }
 
-    if (rec.settings && typeof rec.settings === 'object') {
-      useSettingsStore.getState().updateCloudSettings(rec.settings)
+    if (isPlainRecord(parsed.settings)) {
+      useSettingsStore.getState().updateCloudSettings(parsed.settings)
     }
 
     return { ok: true }

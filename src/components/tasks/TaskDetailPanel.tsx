@@ -539,7 +539,23 @@ export function TaskDetailPanel({ task, onClose, className }: TaskDetailPanelPro
               onClick={() => setMdMode('edit')}
               className="markdown-body cursor-text rounded-lg border border-border/70 bg-background/40 p-3 transition-colors hover:border-border"
             >
-              <ReactMarkdown remarkPlugins={[remarkGfm]}>{task.description_md}</ReactMarkdown>
+              <ReactMarkdown
+                remarkPlugins={[remarkGfm]}
+                components={{
+                  a: ({ href, children }) => (
+                    <a
+                      href={href}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      onClick={(e) => e.stopPropagation()}
+                    >
+                      {children}
+                    </a>
+                  ),
+                }}
+              >
+                {task.description_md}
+              </ReactMarkdown>
             </div>
           ) : (
             <button

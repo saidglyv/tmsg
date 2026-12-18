@@ -532,6 +532,9 @@ export const tr: Translations = {
       clearCacheDone: 'Yerel önbellek temizlendi.',
       resetFactoryBtn: 'Ayarları fabrika ayarlarına sıfırla',
       confirmResetFactory: 'Tüm ayarlar fabrika varsayılanlarına sıfırlansın mı?',
+      wipeWorkspaceBtn: 'Tüm yerel çalışma alanı verilerini sil',
+      confirmWipeWorkspace: 'Bu cihazdaki tüm yerel görevler, projeler, alışkanlıklar, oturumlar ve önbellekler kalıcı olarak silinsin mi?',
+      wipeWorkspaceDone: 'Tüm yerel veriler ve önbellek temizlendi.',
     },
     aboutTab: {
       aboutDesc: 'Görevler, odak, alışkanlıklar ve analitik için çevrimdışı öncelikli çalışma alanı.',

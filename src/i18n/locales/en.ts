@@ -532,6 +532,9 @@ export const en: Translations = {
       clearCacheDone: 'Local cache cleared.',
       resetFactoryBtn: 'Reset settings to factory defaults',
       confirmResetFactory: 'Reset all settings back to factory defaults?',
+      wipeWorkspaceBtn: 'Wipe all local workspace data',
+      confirmWipeWorkspace: 'Permanently delete all local tasks, projects, habits, sessions, and caches on this device?',
+      wipeWorkspaceDone: 'All local workspace data and caches wiped.',
     },
     aboutTab: {
       aboutDesc: 'Cross-platform offline-first workspace for tasks, focus, habits, and analytics.',

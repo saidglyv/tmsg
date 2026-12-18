@@ -167,6 +167,7 @@ export function SettingsModal() {
   const [importMode, setImportMode] = useState<'merge' | 'replace'>('merge')
   const [backupMessage, setBackupMessage] = useState<string | null>(null)
   const [confirmingFactoryReset, setConfirmingFactoryReset] = useState(false)
+  const [confirmingFullWipe, setConfirmingFullWipe] = useState(false)
   const [copiedDiag, setCopiedDiag] = useState(false)
   const fileInputRef = useRef<HTMLInputElement | null>(null)
 
@@ -1799,13 +1800,16 @@ export function SettingsModal() {
                         type="button"
                         size="sm"
                         variant="outline"
-                        onClick={() => setConfirmingFactoryReset(true)}
+                        onClick={() => {
+                          setConfirmingFullWipe(false)
+                          setConfirmingFactoryReset(true)
+                        }}
                         className="text-xs text-destructive hover:text-destructive"
                       >
                         {t.settings.dataTab.resetFactoryBtn}
                       </Button>
                     ) : (
-                      <div className="flex items-center gap-2">
+                      <div className="flex flex-wrap items-center gap-2">
                         <span className="text-xs text-destructive">
                           {t.settings.dataTab.confirmResetFactory}
                         </span>
@@ -1826,6 +1830,50 @@ export function SettingsModal() {
                           size="sm"
                           variant="ghost"
                           onClick={() => setConfirmingFactoryReset(false)}
+                          className="text-xs"
+                        >
+                          {t.common.cancel}
+                        </Button>
+                      </div>
+                    )}
+
+                    {!confirmingFullWipe ? (
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="destructive"
+                        onClick={() => {
+                          setConfirmingFactoryReset(false)
+                          setConfirmingFullWipe(true)
+                        }}
+                        className="text-xs"
+                      >
+                        {t.settings.dataTab.wipeWorkspaceBtn}
+                      </Button>
+                    ) : (
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="text-xs text-destructive">
+                          {t.settings.dataTab.confirmWipeWorkspace}
+                        </span>
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="destructive"
+                          onClick={() => {
+                            void syncEngine.wipeLocalWorkspace().then(() => {
+                              setConfirmingFullWipe(false)
+                              setBackupMessage(t.settings.dataTab.wipeWorkspaceDone)
+                            })
+                          }}
+                          className="text-xs"
+                        >
+                          {t.common.confirm}
+                        </Button>
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="ghost"
+                          onClick={() => setConfirmingFullWipe(false)}
                           className="text-xs"
                         >
                           {t.common.cancel}

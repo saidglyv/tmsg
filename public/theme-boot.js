@@ -1,0 +1,30 @@
+(function () {
+  try {
+    var raw = localStorage.getItem('tmsg-settings-cache-v1');
+    if (!raw) return;
+    var s = JSON.parse(raw);
+    var root = document.documentElement;
+    if (s.language) root.lang = s.language;
+    var mode = s.themeMode || 'dark';
+    var isDark =
+      mode === 'dark' ||
+      mode === 'amoled' ||
+      (mode === 'system' &&
+        window.matchMedia &&
+        window.matchMedia('(prefers-color-scheme: dark)').matches);
+    root.classList.toggle('dark', isDark);
+    root.classList.toggle('amoled', mode === 'amoled');
+    if (s.accentColor && /^#[0-9a-fA-F]{6}$/.test(s.accentColor)) {
+      root.style.setProperty('--primary', s.accentColor);
+      root.style.setProperty('--ring', s.accentColor);
+    }
+    if (s.borderRadius === 'sharp') root.style.setProperty('--radius', '0.25rem');
+    else if (s.borderRadius === 'soft') root.style.setProperty('--radius', '0.875rem');
+    if (s.fontScale === 'sm') root.style.fontSize = '14.5px';
+    else if (s.fontScale === 'lg') root.style.fontSize = '17.5px';
+    var meta = document.querySelector('meta[name="theme-color"]');
+    if (meta) {
+      meta.content = mode === 'amoled' ? '#000000' : isDark ? '#0f1115' : '#f8f9fb';
+    }
+  } catch (_) {}
+})();

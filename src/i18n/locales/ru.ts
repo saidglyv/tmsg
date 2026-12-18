@@ -532,6 +532,9 @@ export const ru: Translations = {
       clearCacheDone: 'Локальный кэш очищен.',
       resetFactoryBtn: 'Сбросить настройки к заводским',
       confirmResetFactory: 'Сбросить все настройки к значениям по умолчанию?',
+      wipeWorkspaceBtn: 'Стереть все локальные данные (Full Wipe)',
+      confirmWipeWorkspace: 'Безвозвратно удалить все локальные задачи, проекты, привычки, сессии и кэш на устройстве?',
+      wipeWorkspaceDone: 'Все локальные данные и кэш очищены.',
     },
     aboutTab: {
       aboutDesc: 'Кроссплатформенное офлайн-пространство для задач, фокуса, привычек и аналитики.',

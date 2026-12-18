@@ -4,9 +4,9 @@ import { detectSystemLanguage, getDictionary } from '@/i18n'
 import { addDaysISO, getTodayISO } from '@/lib/date-utils'
 import { idbStorage } from '@/lib/idb-storage'
 import { syncEngine } from '@/lib/sync-engine'
-import { createId } from '@/lib/utils'
+import { SEED_EPOCH_ISO, createId } from '@/lib/utils'
 import { useSettingsStore } from '@/stores/useSettingsStore'
-import type { Habit, HabitIconName } from '@/types'
+import type { AppLanguage, Habit, HabitIconName } from '@/types'
 
 export interface CreateHabitInput {
   name: string
@@ -29,6 +29,7 @@ interface HabitsStoreState {
   decrementHabitLog: (id: string, dateISO?: string) => void
   toggleHabitDate: (id: string, dateISO: string) => void
   importHabits: (habits: Habit[], mode: 'merge' | 'replace') => void
+  resetToFreshSeed: () => void
 
   // Remote sync actions (bypass local sync queue)
   applyRemoteHabits: (habits: Habit[]) => void
@@ -38,10 +39,14 @@ interface HabitsStoreState {
   setHasHydrated: (hydrated: boolean) => void
 }
 
-function createInitialHabits(): Habit[] {
-  const nowIso = new Date().toISOString()
+function createInitialHabits(options?: {
+  lang?: AppLanguage
+  timestampIso?: string
+}): Habit[] {
+  const stamp = options?.timestampIso ?? SEED_EPOCH_ISO
   const today = getTodayISO()
-  const isRu = detectSystemLanguage() === 'ru'
+  const activeLang = options?.lang ?? detectSystemLanguage()
+  const isRu = activeLang === 'ru'
 
   const buildLogs = (offsets: number[], value: number): Record<string, number> => {
     const logs: Record<string, number> = {}
@@ -53,7 +58,7 @@ function createInitialHabits(): Habit[] {
 
   return [
     {
-      id: 'habit-water',
+      id: createId(),
       name: isRu ? 'Пить воду' : 'Hydration',
       icon: 'droplets',
       color: '#06b6d4',
@@ -63,24 +68,24 @@ function createInitialHabits(): Habit[] {
         ...buildLogs([-1, -2, -3, -4, -6, -7, -9, -11, -12, -15, -18, -21], 6),
         [today]: 3,
       },
-      created_at: nowIso,
-      updated_at: nowIso,
+      created_at: stamp,
+      updated_at: stamp,
       order: 0,
     },
     {
-      id: 'habit-reading',
+      id: createId(),
       name: isRu ? 'Чтение 20 минут' : 'Read 20 minutes',
       icon: 'book-open',
       color: '#8b5cf6',
       daily_goal: 1,
       unit: isRu ? 'раз' : 'times',
       logs: buildLogs([-1, -2, -3, -5, -6, -8, -10, -14, -15, -19, -22, -25], 1),
-      created_at: nowIso,
-      updated_at: nowIso,
+      created_at: stamp,
+      updated_at: stamp,
       order: 1,
     },
     {
-      id: 'habit-workout',
+      id: createId(),
       name: isRu ? 'Утренняя зарядка' : 'Morning mobility',
       icon: 'dumbbell',
       color: '#10b981',
@@ -90,8 +95,8 @@ function createInitialHabits(): Habit[] {
         ...buildLogs([-1, -2, -4, -5, -7, -8, -11, -13, -16, -20], 1),
         [today]: 1,
       },
-      created_at: nowIso,
-      updated_at: nowIso,
+      created_at: stamp,
+      updated_at: stamp,
       order: 2,
     },
   ]
@@ -184,7 +189,7 @@ export const useHabitsStore = create<HabitsStoreState>()(
             } else {
               nextLogs[dateISO] = next
             }
-            return { ...h, logs: nextLogs }
+            return { ...h, logs: nextLogs, updated_at: now }
           }),
         }))
         if (nextCount !== null) {
@@ -207,7 +212,7 @@ export const useHabitsStore = create<HabitsStoreState>()(
             } else {
               nextLogs[dateISO] = next
             }
-            return { ...h, logs: nextLogs }
+            return { ...h, logs: nextLogs, updated_at: now }
           }),
         }))
         if (nextCount !== null) {
@@ -230,7 +235,7 @@ export const useHabitsStore = create<HabitsStoreState>()(
               nextLogs[dateISO] = h.daily_goal
               nextCount = h.daily_goal
             }
-            return { ...h, logs: nextLogs }
+            return { ...h, logs: nextLogs, updated_at: now }
           }),
         }))
         if (nextCount !== null) {
@@ -269,6 +274,13 @@ export const useHabitsStore = create<HabitsStoreState>()(
         set({
           habits: Array.from(map.values()).sort((a, b) => a.order - b.order),
         })
+      },
+
+      resetToFreshSeed: () => {
+        const fresh = createInitialHabits({
+          lang: useSettingsStore.getState().cloud.language,
+        })
+        set({ habits: fresh })
       },
 
       applyRemoteHabits: (habits) => set({ habits }),

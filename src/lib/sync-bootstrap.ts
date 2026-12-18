@@ -5,7 +5,8 @@ import {
   dbRowToTask,
   makeHabitLogId,
 } from '@/lib/sync-mappers'
-import { syncEngine, type RemoteDataset } from '@/lib/sync-engine'
+import { syncEngine, type LocalSnapshot, type RemoteDataset } from '@/lib/sync-engine'
+import { SEED_EPOCH_ISO, createId, isUuid } from '@/lib/utils'
 import { useFocusStore } from '@/stores/useFocusStore'
 import { useHabitsStore } from '@/stores/useHabitsStore'
 import {
@@ -13,6 +14,7 @@ import {
   useSettingsStore,
 } from '@/stores/useSettingsStore'
 import { useTaskStore } from '@/stores/useTaskStore'
+import { useUndoStore } from '@/stores/useUndoStore'
 import type { FocusSession, Habit, Project, Task } from '@/types'
 
 function mergeProjects(
@@ -167,6 +169,125 @@ function mergeFocusSessions(
   )
 }
 
+function prepareLocalSnapshotForCloud(remote: RemoteDataset): LocalSnapshot {
+  const taskState = useTaskStore.getState()
+  const habitsState = useHabitsStore.getState()
+  const focusState = useFocusStore.getState()
+
+  let projects = [...taskState.projects]
+  let tasks = [...taskState.tasks]
+  let habits = [...habitsState.habits]
+  let focusSessions = [...focusState.focus_sessions]
+  let mutated = false
+
+  const remoteProjectIds = new Set(remote.projects.map((r) => r.id))
+  const remoteTaskIds = new Set(remote.tasks.map((r) => r.id))
+  const remoteHabitIds = new Set(remote.habits.map((r) => r.id))
+  const remoteSessionIds = new Set(remote.focusSessions.map((r) => r.id))
+
+  const hasRemoteData =
+    remote.projects.length > 0 ||
+    remote.tasks.length > 0 ||
+    remote.habits.length > 0 ||
+    remote.focusSessions.length > 0
+
+  // 1. When signing into a non-empty cloud account, drop untouched local demo seed records
+  // so fresh device installs never pollute or overwrite existing cloud workspaces.
+  if (hasRemoteData) {
+    const filteredTasks = tasks.filter(
+      (t) => !(t.updated_at === SEED_EPOCH_ISO && !remoteTaskIds.has(t.id))
+    )
+    if (filteredTasks.length !== tasks.length) {
+      tasks = filteredTasks
+      mutated = true
+    }
+
+    const referencedProjectIds = new Set(
+      tasks.map((t) => t.project_id).filter((id): id is string => Boolean(id))
+    )
+    const filteredProjects = projects.filter((p) => {
+      const stamp = p.updated_at ?? p.created_at
+      return !(
+        stamp === SEED_EPOCH_ISO &&
+        !remoteProjectIds.has(p.id) &&
+        !referencedProjectIds.has(p.id)
+      )
+    })
+    if (filteredProjects.length !== projects.length) {
+      projects = filteredProjects
+      mutated = true
+    }
+
+    const filteredHabits = habits.filter((h) => {
+      const stamp = h.updated_at ?? h.created_at
+      return !(stamp === SEED_EPOCH_ISO && !remoteHabitIds.has(h.id))
+    })
+    if (filteredHabits.length !== habits.length) {
+      habits = filteredHabits
+      mutated = true
+    }
+  }
+
+  // 2. Re-key any unowned legacy non-UUID IDs (e.g. from v1.0.0 offline storage) to UUIDv4
+  // so two users can never collide on legacy IDs like 'proj-work' or 'habit-water'.
+  const projectIdRemap = new Map<string, string>()
+  projects = projects.map((p) => {
+    if (!isUuid(p.id) && !remoteProjectIds.has(p.id)) {
+      const nextId = createId()
+      projectIdRemap.set(p.id, nextId)
+      mutated = true
+      return { ...p, id: nextId }
+    }
+    return p
+  })
+
+  const taskIdRemap = new Map<string, string>()
+  tasks = tasks.map((t) => {
+    let nextTask = t
+    if (t.project_id && projectIdRemap.has(t.project_id)) {
+      nextTask = { ...nextTask, project_id: projectIdRemap.get(t.project_id) ?? null }
+      mutated = true
+    }
+    if (!isUuid(nextTask.id) && !remoteTaskIds.has(nextTask.id)) {
+      const nextId = createId()
+      taskIdRemap.set(nextTask.id, nextId)
+      nextTask = { ...nextTask, id: nextId }
+      mutated = true
+    }
+    return nextTask
+  })
+
+  habits = habits.map((h) => {
+    if (!isUuid(h.id) && !remoteHabitIds.has(h.id)) {
+      mutated = true
+      return { ...h, id: createId() }
+    }
+    return h
+  })
+
+  focusSessions = focusSessions.map((s) => {
+    let nextSession = s
+    if (s.task_id && taskIdRemap.has(s.task_id)) {
+      nextSession = { ...nextSession, task_id: taskIdRemap.get(s.task_id) ?? null }
+      mutated = true
+    }
+    if (!isUuid(nextSession.id) && !remoteSessionIds.has(nextSession.id)) {
+      nextSession = { ...nextSession, id: createId() }
+      mutated = true
+    }
+    return nextSession
+  })
+
+  if (mutated) {
+    taskState.applyRemoteProjects(projects)
+    taskState.applyRemoteTasks(tasks)
+    habitsState.applyRemoteHabits(habits)
+    focusState.applyRemoteSessions(focusSessions)
+  }
+
+  return { projects, tasks, habits, focusSessions }
+}
+
 export function bootstrapSync(): () => void {
   setCloudSettingsSyncListener((settings, updatedAt) => {
     useFocusStore
@@ -191,6 +312,15 @@ export function bootstrapSync(): () => void {
       habits: useHabitsStore.getState().habits,
       focusSessions: useFocusStore.getState().focus_sessions,
     }),
+
+    prepareLocalForCloudMerge: (remote) => prepareLocalSnapshotForCloud(remote),
+
+    resetLocalWorkspaceForAccountSwitch: () => {
+      useUndoStore.getState().dismissUndo()
+      useTaskStore.getState().resetToFreshSeed()
+      useHabitsStore.getState().resetToFreshSeed()
+      useFocusStore.getState().resetToFreshSeed()
+    },
 
     mergeRemoteDataset: (remote, pendingKeys) => {
       const taskState = useTaskStore.getState()

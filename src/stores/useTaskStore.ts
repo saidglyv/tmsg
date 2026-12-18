@@ -5,10 +5,12 @@ import { detectSystemLanguage } from '@/i18n'
 import { addDaysISO, computeNextRecurrenceDateISO, getTodayISO } from '@/lib/date-utils'
 import { idbStorage } from '@/lib/idb-storage'
 import { syncEngine } from '@/lib/sync-engine'
-import { createId } from '@/lib/utils'
+import { SEED_EPOCH_ISO, createId } from '@/lib/utils'
+import { useSettingsStore } from '@/stores/useSettingsStore'
 import { useUndoStore } from '@/stores/useUndoStore'
 import type {
   ActiveView,
+  AppLanguage,
   AppSection,
   Priority,
   Project,
@@ -106,6 +108,7 @@ interface TaskStoreState {
     mode: 'merge' | 'replace'
   ) => void
   loadSampleTasks: () => void
+  resetToFreshSeed: () => void
 
   // Actions — Remote Sync (bypass local sync queue)
   applyRemoteProjects: (projects: Project[]) => void
@@ -128,15 +131,19 @@ interface TaskStoreState {
   setHasHydrated: (hydrated: boolean) => void
 }
 
-function createInitialData(): { projects: Project[]; tasks: Task[] } {
-  const nowIso = new Date().toISOString()
+function createInitialData(options?: {
+  lang?: AppLanguage
+  timestampIso?: string
+}): { projects: Project[]; tasks: Task[] } {
+  const stamp = options?.timestampIso ?? SEED_EPOCH_ISO
   const today = getTodayISO()
   const tomorrow = addDaysISO(1)
   const in3Days = addDaysISO(3)
-  const isRu = detectSystemLanguage() === 'ru'
+  const activeLang = options?.lang ?? detectSystemLanguage()
+  const isRu = activeLang === 'ru'
 
-  const workProjectId = 'proj-work'
-  const personalProjectId = 'proj-personal'
+  const workProjectId = createId()
+  const personalProjectId = createId()
 
   const projects: Project[] = [
     {
@@ -145,8 +152,8 @@ function createInitialData(): { projects: Project[]; tasks: Task[] } {
       color: '#5e7bff',
       icon: 'code',
       order: 0,
-      created_at: nowIso,
-      updated_at: nowIso,
+      created_at: stamp,
+      updated_at: stamp,
     },
     {
       id: personalProjectId,
@@ -154,14 +161,14 @@ function createInitialData(): { projects: Project[]; tasks: Task[] } {
       color: '#1f9d73',
       icon: 'home',
       order: 1,
-      created_at: nowIso,
-      updated_at: nowIso,
+      created_at: stamp,
+      updated_at: stamp,
     },
   ]
 
   const tasks: Task[] = [
     {
-      id: 'task-sample-1',
+      id: createId(),
       project_id: workProjectId,
       title: isRu
         ? 'Настроить обратный прокси Nginx и заголовки TLS'
@@ -180,12 +187,12 @@ function createInitialData(): { projects: Project[]; tasks: Task[] } {
       recurrence: null,
       subtasks: [
         {
-          id: 'sub-1',
+          id: createId(),
           title: isRu ? 'Обновить конфиг upstream' : 'Update upstream block configuration',
           is_completed: true,
         },
         {
-          id: 'sub-2',
+          id: createId(),
           title: isRu ? 'Проверить `nginx -t` и перезагрузить воркеры' : 'Validate `nginx -t` and reload workers',
           is_completed: false,
         },
@@ -193,11 +200,11 @@ function createInitialData(): { projects: Project[]; tasks: Task[] } {
       focused_minutes: 25,
       pomodoro_sessions: 1,
       order: 0,
-      created_at: nowIso,
-      updated_at: nowIso,
+      created_at: stamp,
+      updated_at: stamp,
     },
     {
-      id: 'task-sample-2',
+      id: createId(),
       project_id: workProjectId,
       title: isRu
         ? 'Ревью PR #42 — обработка очереди офлайн-синхронизации'
@@ -218,11 +225,11 @@ function createInitialData(): { projects: Project[]; tasks: Task[] } {
       focused_minutes: 0,
       pomodoro_sessions: 0,
       order: 1,
-      created_at: nowIso,
-      updated_at: nowIso,
+      created_at: stamp,
+      updated_at: stamp,
     },
     {
-      id: 'task-sample-3',
+      id: createId(),
       project_id: null,
       title: isRu
         ? 'Подготовить bash-скрипт резервного копирования PostgreSQL'
@@ -243,11 +250,11 @@ function createInitialData(): { projects: Project[]; tasks: Task[] } {
       focused_minutes: 0,
       pomodoro_sessions: 0,
       order: 2,
-      created_at: nowIso,
-      updated_at: nowIso,
+      created_at: stamp,
+      updated_at: stamp,
     },
     {
-      id: 'task-sample-4',
+      id: createId(),
       project_id: personalProjectId,
       title: isRu ? 'Тренировка в зале' : 'Gym workout',
       description_md: isRu ? 'Базовая силовая + 15 минут заминки.' : 'Compound lifts + 15m mobility.',
@@ -264,11 +271,11 @@ function createInitialData(): { projects: Project[]; tasks: Task[] } {
       focused_minutes: 0,
       pomodoro_sessions: 0,
       order: 3,
-      created_at: nowIso,
-      updated_at: nowIso,
+      created_at: stamp,
+      updated_at: stamp,
     },
     {
-      id: 'task-sample-5',
+      id: createId(),
       project_id: personalProjectId,
       title: isRu ? 'Продлить домен и проверить DNS-записи' : 'Renew domain and audit DNS records',
       description_md: '',
@@ -285,8 +292,8 @@ function createInitialData(): { projects: Project[]; tasks: Task[] } {
       focused_minutes: 0,
       pomodoro_sessions: 0,
       order: 4,
-      created_at: nowIso,
-      updated_at: nowIso,
+      created_at: stamp,
+      updated_at: stamp,
     },
   ]
 
@@ -1141,8 +1148,26 @@ export const useTaskStore = create<TaskStoreState>()(
       },
 
       loadSampleTasks: () => {
-        const sample = createInitialData()
+        const sample = createInitialData({
+          lang: useSettingsStore.getState().cloud.language,
+          timestampIso: new Date().toISOString(),
+        })
         get().importProjectsAndTasks(sample.projects, sample.tasks, 'merge')
+      },
+
+      resetToFreshSeed: () => {
+        const fresh = createInitialData({
+          lang: useSettingsStore.getState().cloud.language,
+        })
+        set({
+          projects: fresh.projects,
+          tasks: fresh.tasks,
+          activeView: { type: 'smart', id: 'today' },
+          taskLayoutMode: 'list',
+          selectedTaskId: null,
+          selectedTaskIds: [],
+          lastSelectedAnchorId: null,
+        })
       },
 
       // Remote Sync actions (never enqueue back)

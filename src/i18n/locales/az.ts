@@ -532,6 +532,9 @@ export const az: Translations = {
       clearCacheDone: 'Lokal keş təmizləndi.',
       resetFactoryBtn: 'Tənzimləmələri zavod vəziyyətinə qaytar',
       confirmResetFactory: 'Bütün tənzimləmələr ilkin vəziyyətə sıfırlansın?',
+      wipeWorkspaceBtn: 'Bütün lokal məlumatları sil',
+      confirmWipeWorkspace: 'Bu cihazdakı bütün lokal tapşırıq, layihə, vərdiş, sessiya və keşlər həmişəlik silinsin?',
+      wipeWorkspaceDone: 'Bütün lokal məlumatlar və keş təmizləndi.',
     },
     aboutTab: {
       aboutDesc: 'Tapşırıqlar, fokus, vərdişlər və analitika üçün çarpaz-platformalı oflayn iş mühiti.',

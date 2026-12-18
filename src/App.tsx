@@ -80,6 +80,7 @@ export function App() {
   const setMobileQuickAddOpen = useTaskStore((s) => s.setMobileQuickAddOpen)
   const isMobileMoreOpen = useTaskStore((s) => s.isMobileMoreOpen)
   const setMobileMoreOpen = useTaskStore((s) => s.setMobileMoreOpen)
+  const hasHydrated = useTaskStore((s) => s.hasHydrated)
 
   const cloudSettings = useSettingsStore((s) => s.cloud)
   const isSettingsOpen = useSettingsStore((s) => s.isSettingsOpen)
@@ -108,7 +109,7 @@ export function App() {
 
   const startupAppliedRef = useRef(false)
   useEffect(() => {
-    if (startupAppliedRef.current) return
+    if (!hasHydrated || startupAppliedRef.current) return
     startupAppliedRef.current = true
     const { startupView, enabledModules, autoRolloverOverdue } =
       useSettingsStore.getState().cloud
@@ -131,7 +132,7 @@ export function App() {
     if (autoRolloverOverdue) {
       rolloverOverdueTasks()
     }
-  }, [setActiveView, setTaskLayoutMode, setActiveSection, rolloverOverdueTasks])
+  }, [hasHydrated, setActiveView, setTaskLayoutMode, setActiveSection, rolloverOverdueTasks])
 
   useEffect(() => {
     if (activeSection === 'tasks') return
