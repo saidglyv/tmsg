@@ -1,3 +1,6 @@
+import { useTodayISO } from '@/hooks/useTodayISO'
+import { useUiStore } from '@/stores/useUiStore'
+import { useTaskStore } from '@/stores/useTaskStore'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { ArrowUp, Calendar, Clock, Flag, Folder, Hash } from 'lucide-react'
 import {
@@ -8,17 +11,16 @@ import {
 } from '@/components/ui/sheet'
 import { useTranslation } from '@/i18n/useTranslation'
 import { PRIORITY_META, getPriorityLabel } from '@/lib/constants'
-import { addDaysISO, formatHumanDate, formatTimeDisplay, getTodayISO } from '@/lib/date-utils'
+import { addDaysISO, formatHumanDate, formatTimeDisplay } from '@/lib/date-utils'
 import { triggerHaptic } from '@/lib/haptics'
 import { parseSmartTaskInput } from '@/lib/smart-parser'
 import { cn } from '@/lib/utils'
 import { useSettingsStore } from '@/stores/useSettingsStore'
-import { useTaskStore } from '@/stores/useTaskStore'
 import type { Priority } from '@/types'
 
 function MobileQuickAddForm({ onClose }: { onClose: () => void }) {
   const { t, language } = useTranslation()
-  const activeView = useTaskStore((s) => s.activeView)
+  const activeView = useUiStore((s) => s.activeView)
   const projects = useTaskStore((s) => s.projects)
   const addTask = useTaskStore((s) => s.addTask)
 
@@ -47,7 +49,7 @@ function MobileQuickAddForm({ onClose }: { onClose: () => void }) {
     return parseSmartTaskInput(value, projects)
   }, [enableNlp, value, projects])
 
-  const todayISO = getTodayISO()
+  const todayISO = useTodayISO()
   const tomorrowISO = addDaysISO(1)
   const effectivePriority: Priority = parsed?.priority ?? manualPriority ?? defaultPriority
   const effectiveDate =
@@ -223,8 +225,8 @@ function MobileQuickAddForm({ onClose }: { onClose: () => void }) {
 
 export function MobileQuickAddSheet() {
   const { t } = useTranslation()
-  const open = useTaskStore((s) => s.isMobileQuickAddOpen)
-  const setOpen = useTaskStore((s) => s.setMobileQuickAddOpen)
+  const open = useUiStore((s) => s.isMobileQuickAddOpen)
+  const setOpen = useUiStore((s) => s.setMobileQuickAddOpen)
 
   return (
     <Sheet open={open} onOpenChange={setOpen}>

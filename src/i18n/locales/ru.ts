@@ -564,6 +564,7 @@ export const ru: Translations = {
     taskCompleted: 'Задача выполнена',
     taskReopened: 'Задача возвращена в работу',
     taskDeleted: 'Задача удалена',
+    taskUpdated: 'Задача обновлена',
     taskRescheduled: 'Срок задачи перенесён',
     bulkCompleted: 'Выполнено задач: {count}',
     bulkDeleted: 'Удалено задач: {count}',

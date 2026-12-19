@@ -1,3 +1,5 @@
+import { useTodayISO } from '@/hooks/useTodayISO'
+import { useUiStore } from '@/stores/useUiStore'
 import { useMemo, useState } from 'react'
 import {
   Award,
@@ -24,7 +26,7 @@ import {
 import { HabitDialog } from '@/components/habits/HabitDialog'
 import { useTranslation } from '@/i18n/useTranslation'
 import { HABIT_ICONS } from '@/lib/constants'
-import { formatDateByPattern, formatHumanDate, getTodayISO } from '@/lib/date-utils'
+import { formatDateByPattern, formatHumanDate } from '@/lib/date-utils'
 import {
   getBestStreak,
   getCompletionRatio,
@@ -34,7 +36,6 @@ import {
 } from '@/lib/habit-utils'
 import { cn } from '@/lib/utils'
 import { useHabitsStore } from '@/stores/useHabitsStore'
-import { useTaskStore } from '@/stores/useTaskStore'
 import type { Habit } from '@/types'
 
 export function HabitsView() {
@@ -45,12 +46,12 @@ export function HabitsView() {
   const toggleHabitDate = useHabitsStore((s) => s.toggleHabitDate)
   const deleteHabit = useHabitsStore((s) => s.deleteHabit)
   const hasHydrated = useHabitsStore((s) => s.hasHydrated)
-  const setSidebarOpen = useTaskStore((s) => s.setSidebarOpen)
+  const setSidebarOpen = useUiStore((s) => s.setSidebarOpen)
 
   const [dialogOpen, setDialogOpen] = useState(false)
   const [editingHabit, setEditingHabit] = useState<Habit | null>(null)
 
-  const todayISO = getTodayISO()
+  const todayISO = useTodayISO()
   const last30Days = useMemo(() => getLastNDaysISO(30, todayISO), [todayISO])
 
   const sortedHabits = useMemo(
@@ -216,7 +217,7 @@ export function HabitsView() {
                             </span>
                           </div>
 
-                          <div className="mt-0.5 flex flex-wrap items-center gap-x-2.5 text-[11.5px] text-muted-foreground">
+                          <div className="mt-0.5 flex flex-wrap items-center gap-x-2.5 text-xs text-muted-foreground">
                             <span className="tabular-nums">
                               {t.habits.goalPrefix}: {todayCount} / {habit.daily_goal}{' '}
                               {habit.unit}
@@ -325,7 +326,7 @@ export function HabitsView() {
                     )}
 
                     <div className="mt-3.5 space-y-1.5">
-                      <div className="flex items-center justify-between text-[10.5px] text-muted-foreground">
+                      <div className="flex items-center justify-between text-xs text-muted-foreground">
                         <span>{t.habits.activity30Days}</span>
                         <span>{t.habits.thirtyDaysAgo}</span>
                       </div>

@@ -564,6 +564,7 @@ export const es: Translations = {
     taskCompleted: 'Tarea completada',
     taskReopened: 'Tarea reabierta',
     taskDeleted: 'Tarea eliminada',
+    taskUpdated: 'Tarea actualizada',
     taskRescheduled: 'Fecha actualizada',
     bulkCompleted: '{count} tareas completadas',
     bulkDeleted: '{count} tareas eliminadas',

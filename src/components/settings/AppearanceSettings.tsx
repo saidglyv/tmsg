@@ -1,3 +1,4 @@
+import { useUiStore } from '@/stores/useUiStore'
 import { useState } from 'react'
 import { Check } from 'lucide-react'
 import { Input } from '@/components/ui/input'
@@ -6,7 +7,6 @@ import { useTranslation } from '@/i18n/useTranslation'
 import { ACCENT_PRESETS, getContrastForeground } from '@/lib/theme-engine'
 import { cn } from '@/lib/utils'
 import { useSettingsStore } from '@/stores/useSettingsStore'
-import { useTaskStore } from '@/stores/useTaskStore'
 import type { BorderRadiusChoice, FontFamilyChoice, FontScale, ThemeMode, ToggleableModule, UiDensity } from '@/types'
 import { ToggleSwitch } from './SettingsFields'
 
@@ -15,8 +15,8 @@ export function AppearanceSettings() {
   const cloud = useSettingsStore((s) => s.cloud)
   const updateCloud = useSettingsStore((s) => s.updateCloudSettings)
   const toggleModule = useSettingsStore((s) => s.toggleModule)
-  const activeSection = useTaskStore((s) => s.activeSection)
-  const setActiveSection = useTaskStore((s) => s.setActiveSection)
+  const activeSection = useUiStore((s) => s.activeSection)
+  const setActiveSection = useUiStore((s) => s.setActiveSection)
   const [customHexDraft, setCustomHexDraft] = useState<string | null>(null)
   const customHexInput = customHexDraft ?? cloud.accentColor
 

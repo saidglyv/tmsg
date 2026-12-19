@@ -1,3 +1,4 @@
+import { useUiStore } from '@/stores/useUiStore'
 import { useMemo } from 'react'
 import {
   BarChart3,
@@ -23,20 +24,19 @@ import { triggerHaptic } from '@/lib/haptics'
 import { cn } from '@/lib/utils'
 import { useFocusStore } from '@/stores/useFocusStore'
 import { useSettingsStore } from '@/stores/useSettingsStore'
-import { useTaskStore } from '@/stores/useTaskStore'
 import { useUndoStore } from '@/stores/useUndoStore'
 import type { AppSection } from '@/types'
 
 export function MobileBottomNav() {
   const { t } = useTranslation()
-  const activeSection = useTaskStore((s) => s.activeSection)
-  const setActiveSection = useTaskStore((s) => s.setActiveSection)
-  const selectedTaskIds = useTaskStore((s) => s.selectedTaskIds)
-  const isMoreOpen = useTaskStore((s) => s.isMobileMoreOpen)
-  const setMoreOpen = useTaskStore((s) => s.setMobileMoreOpen)
-  const setMobileQuickAddOpen = useTaskStore((s) => s.setMobileQuickAddOpen)
-  const setSidebarOpen = useTaskStore((s) => s.setSidebarOpen)
-  const setSearchOpen = useTaskStore((s) => s.setSearchOpen)
+  const activeSection = useUiStore((s) => s.activeSection)
+  const setActiveSection = useUiStore((s) => s.setActiveSection)
+  const selectedTaskIds = useUiStore((s) => s.selectedTaskIds)
+  const isMoreOpen = useUiStore((s) => s.isMobileMoreOpen)
+  const setMoreOpen = useUiStore((s) => s.setMobileMoreOpen)
+  const setMobileQuickAddOpen = useUiStore((s) => s.setMobileQuickAddOpen)
+  const setSidebarOpen = useUiStore((s) => s.setSidebarOpen)
+  const setSearchOpen = useUiStore((s) => s.setSearchOpen)
 
   const timerRunning = useFocusStore((s) => s.isRunning)
   const hasActiveUndo = useUndoStore((s) => s.current !== null)
@@ -115,7 +115,7 @@ export function MobileBottomNav() {
               type="button"
               onClick={() => setActiveSection(tab.id)}
               className={cn(
-                'relative flex min-h-[54px] min-w-[52px] flex-1 flex-col items-center justify-center gap-0.5 py-1.5 text-[10.5px] font-medium transition-colors',
+                'relative flex min-h-[54px] min-w-[52px] flex-1 flex-col items-center justify-center gap-0.5 py-1.5 text-xs font-medium transition-colors',
                 active ? 'text-primary' : 'text-muted-foreground hover:text-foreground'
               )}
             >
@@ -135,7 +135,7 @@ export function MobileBottomNav() {
           onClick={() => setMoreOpen(true)}
           aria-label={t.nav.more}
           className={cn(
-            'flex min-h-[54px] min-w-[52px] flex-1 flex-col items-center justify-center gap-0.5 py-1.5 text-[10.5px] font-medium transition-colors',
+            'flex min-h-[54px] min-w-[52px] flex-1 flex-col items-center justify-center gap-0.5 py-1.5 text-xs font-medium transition-colors',
             isOverflowActive || isMoreOpen
               ? 'text-primary'
               : 'text-muted-foreground hover:text-foreground'

@@ -1,3 +1,5 @@
+import { useUiStore } from '@/stores/useUiStore'
+import { useTaskStore } from '@/stores/useTaskStore'
 import { useMemo, useState, type RefObject } from 'react'
 import { Calendar, Clock, Flag, Folder, Hash, Plus } from 'lucide-react'
 import { useTranslation } from '@/i18n/useTranslation'
@@ -6,7 +8,6 @@ import { formatHumanDate, formatTimeDisplay, getTodayISO } from '@/lib/date-util
 import { parseSmartTaskInput } from '@/lib/smart-parser'
 import { cn } from '@/lib/utils'
 import { useSettingsStore } from '@/stores/useSettingsStore'
-import { useTaskStore } from '@/stores/useTaskStore'
 import type { Priority } from '@/types'
 
 interface QuickAddTaskProps {
@@ -15,11 +16,11 @@ interface QuickAddTaskProps {
 
 export function QuickAddTask({ inputRef }: QuickAddTaskProps) {
   const { t, language } = useTranslation()
-  const activeView = useTaskStore((s) => s.activeView)
+  const activeView = useUiStore((s) => s.activeView)
   const projects = useTaskStore((s) => s.projects)
   const addTask = useTaskStore((s) => s.addTask)
-  const selectTask = useTaskStore((s) => s.selectTask)
-  const setActiveView = useTaskStore((s) => s.setActiveView)
+  const selectTask = useUiStore((s) => s.selectTask)
+  const setActiveView = useUiStore((s) => s.setActiveView)
 
   const enableNlp = useSettingsStore((s) => s.cloud.enableNlp)
   const defaultProjectId = useSettingsStore((s) => s.cloud.defaultProjectId)

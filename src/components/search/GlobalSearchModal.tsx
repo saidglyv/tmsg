@@ -1,3 +1,5 @@
+import { useUiStore } from '@/stores/useUiStore'
+import { useTaskStore } from '@/stores/useTaskStore'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import {
   BarChart3,
@@ -51,7 +53,6 @@ import { cn } from '@/lib/utils'
 import { useFocusStore } from '@/stores/useFocusStore'
 import { useSettingsStore } from '@/stores/useSettingsStore'
 import { useSyncStore } from '@/stores/useSyncStore'
-import { useTaskStore } from '@/stores/useTaskStore'
 import type { AppLanguage, Project, Task } from '@/types'
 
 type PaletteGroup = 'commands' | 'navigation' | 'projects' | 'tasks'
@@ -91,18 +92,18 @@ export function GlobalSearchModal({ onRequestQuickAdd }: GlobalSearchModalProps)
   const { t, language } = useTranslation()
   const isMobile = useIsMobileViewport()
 
-  const open = useTaskStore((s) => s.isSearchOpen)
-  const setOpen = useTaskStore((s) => s.setSearchOpen)
+  const open = useUiStore((s) => s.isSearchOpen)
+  const setOpen = useUiStore((s) => s.setSearchOpen)
   const tasks = useTaskStore((s) => s.tasks)
   const projects = useTaskStore((s) => s.projects)
-  const taskLayoutMode = useTaskStore((s) => s.taskLayoutMode)
+  const taskLayoutMode = useUiStore((s) => s.taskLayoutMode)
   const addTask = useTaskStore((s) => s.addTask)
-  const setActiveView = useTaskStore((s) => s.setActiveView)
-  const setTaskLayoutMode = useTaskStore((s) => s.setTaskLayoutMode)
-  const selectTask = useTaskStore((s) => s.selectTask)
-  const setActiveSection = useTaskStore((s) => s.setActiveSection)
-  const toggleZenMode = useTaskStore((s) => s.toggleZenMode)
-  const setMobileQuickAddOpen = useTaskStore((s) => s.setMobileQuickAddOpen)
+  const setActiveView = useUiStore((s) => s.setActiveView)
+  const setTaskLayoutMode = useUiStore((s) => s.setTaskLayoutMode)
+  const selectTask = useUiStore((s) => s.selectTask)
+  const setActiveSection = useUiStore((s) => s.setActiveSection)
+  const toggleZenMode = useUiStore((s) => s.toggleZenMode)
+  const setMobileQuickAddOpen = useUiStore((s) => s.setMobileQuickAddOpen)
 
   const cloud = useSettingsStore((s) => s.cloud)
   const updateCloudSettings = useSettingsStore((s) => s.updateCloudSettings)
@@ -632,7 +633,7 @@ export function GlobalSearchModal({ onRequestQuickAdd }: GlobalSearchModalProps)
               {task.title}
             </p>
             {(task.tags.length > 0 || project) && (
-              <div className="mt-0.5 flex items-center gap-2 text-[10.5px] text-muted-foreground">
+              <div className="mt-0.5 flex items-center gap-2 text-xs text-muted-foreground">
                 {project && (
                   <span className="inline-flex items-center gap-1">
                     <span
@@ -711,7 +712,7 @@ export function GlobalSearchModal({ onRequestQuickAdd }: GlobalSearchModalProps)
               return (
                 <div key={item.id}>
                   {showGroupLabel && (
-                    <div className="px-2.5 pt-2 pb-1 text-[10.5px] font-semibold uppercase tracking-wider text-muted-foreground">
+                    <div className="px-2.5 pt-2 pb-1 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
                       {groupHeading(item.group)}
                     </div>
                   )}

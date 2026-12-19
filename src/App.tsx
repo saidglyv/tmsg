@@ -1,3 +1,7 @@
+import { selectTaskView } from '@/lib/task-domain'
+import { useTodayISO } from '@/hooks/useTodayISO'
+import { useUiStore } from '@/stores/useUiStore'
+import { useTaskStore } from '@/stores/useTaskStore'
 import { useCallback, useEffect, useMemo, useRef } from 'react'
 import { AnimatePresence, MotionConfig, motion } from 'framer-motion'
 import { Minimize2 } from 'lucide-react'
@@ -23,7 +27,7 @@ import { Sheet, SheetContent, SheetDescription, SheetTitle } from '@/components/
 import { UndoToast } from '@/components/ui/undo-toast'
 import { useTranslation } from '@/i18n/useTranslation'
 import { getPomodoroModeLabels } from '@/lib/constants'
-import { addDaysISO, formatTimerClock, getTodayISO } from '@/lib/date-utils'
+import { formatTimerClock } from '@/lib/date-utils'
 import { ensureNotificationPermission } from '@/lib/notifications'
 import { matchesShortcut } from '@/lib/shortcuts'
 import { bootstrapSync } from '@/lib/sync-bootstrap'
@@ -37,9 +41,8 @@ import { useContextMenuStore } from '@/stores/useContextMenuStore'
 import { useFocusStore } from '@/stores/useFocusStore'
 import { useSettingsStore } from '@/stores/useSettingsStore'
 import { useSyncStore } from '@/stores/useSyncStore'
-import { useTaskStore } from '@/stores/useTaskStore'
 import { useUndoStore } from '@/stores/useUndoStore'
-import type { Priority, Task } from '@/types'
+import type { Priority } from '@/types'
 
 function isEditableElement(target: EventTarget | null): boolean {
   if (!(target instanceof HTMLElement)) return false
@@ -57,30 +60,30 @@ export function App() {
   const isCompactDetail = useIsMobileViewport(1023)
 
   const tasks = useTaskStore((s) => s.tasks)
-  const activeView = useTaskStore((s) => s.activeView)
-  const taskLayoutMode = useTaskStore((s) => s.taskLayoutMode)
-  const selectedTaskId = useTaskStore((s) => s.selectedTaskId)
-  const selectedTaskIds = useTaskStore((s) => s.selectedTaskIds)
-  const selectTask = useTaskStore((s) => s.selectTask)
-  const clearTaskSelection = useTaskStore((s) => s.clearTaskSelection)
-  const activeSection = useTaskStore((s) => s.activeSection)
-  const setActiveSection = useTaskStore((s) => s.setActiveSection)
-  const setActiveView = useTaskStore((s) => s.setActiveView)
-  const setTaskLayoutMode = useTaskStore((s) => s.setTaskLayoutMode)
+  const activeView = useUiStore((s) => s.activeView)
+  const taskLayoutMode = useUiStore((s) => s.taskLayoutMode)
+  const selectedTaskId = useUiStore((s) => s.selectedTaskId)
+  const selectedTaskIds = useUiStore((s) => s.selectedTaskIds)
+  const selectTask = useUiStore((s) => s.selectTask)
+  const clearTaskSelection = useUiStore((s) => s.clearTaskSelection)
+  const activeSection = useUiStore((s) => s.activeSection)
+  const setActiveSection = useUiStore((s) => s.setActiveSection)
+  const setActiveView = useUiStore((s) => s.setActiveView)
+  const setTaskLayoutMode = useUiStore((s) => s.setTaskLayoutMode)
   const updateTask = useTaskStore((s) => s.updateTask)
   const toggleTaskComplete = useTaskStore((s) => s.toggleTaskComplete)
   const rolloverOverdueTasks = useTaskStore((s) => s.rolloverOverdueTasks)
-  const isSearchOpen = useTaskStore((s) => s.isSearchOpen)
-  const setSearchOpen = useTaskStore((s) => s.setSearchOpen)
-  const isSidebarOpen = useTaskStore((s) => s.isSidebarOpen)
-  const setSidebarOpen = useTaskStore((s) => s.setSidebarOpen)
-  const isZenMode = useTaskStore((s) => s.isZenMode)
-  const setZenMode = useTaskStore((s) => s.setZenMode)
-  const toggleZenMode = useTaskStore((s) => s.toggleZenMode)
-  const isMobileQuickAddOpen = useTaskStore((s) => s.isMobileQuickAddOpen)
-  const setMobileQuickAddOpen = useTaskStore((s) => s.setMobileQuickAddOpen)
-  const isMobileMoreOpen = useTaskStore((s) => s.isMobileMoreOpen)
-  const setMobileMoreOpen = useTaskStore((s) => s.setMobileMoreOpen)
+  const isSearchOpen = useUiStore((s) => s.isSearchOpen)
+  const setSearchOpen = useUiStore((s) => s.setSearchOpen)
+  const isSidebarOpen = useUiStore((s) => s.isSidebarOpen)
+  const setSidebarOpen = useUiStore((s) => s.setSidebarOpen)
+  const isZenMode = useUiStore((s) => s.isZenMode)
+  const setZenMode = useUiStore((s) => s.setZenMode)
+  const toggleZenMode = useUiStore((s) => s.toggleZenMode)
+  const isMobileQuickAddOpen = useUiStore((s) => s.isMobileQuickAddOpen)
+  const setMobileQuickAddOpen = useUiStore((s) => s.setMobileQuickAddOpen)
+  const isMobileMoreOpen = useUiStore((s) => s.isMobileMoreOpen)
+  const setMobileMoreOpen = useUiStore((s) => s.setMobileMoreOpen)
   const hasHydrated = useTaskStore((s) => s.hasHydrated)
 
   const cloudSettings = useSettingsStore((s) => s.cloud)
@@ -203,7 +206,7 @@ export function App() {
       setMobileQuickAddOpen(true)
       return
     }
-    if (useTaskStore.getState().activeSection !== 'tasks') {
+    if (useUiStore.getState().activeSection !== 'tasks') {
       setActiveSection('tasks')
     }
     requestAnimationFrame(() => {
@@ -301,24 +304,11 @@ export function App() {
     return false
   })
 
-  const visibleActiveTasks = useMemo<Task[]>(() => {
-    const today = getTodayISO()
-    const in7 = addDaysISO(6)
-    const sorted = [...tasks].sort((a, b) => a.order - b.order)
-
-    if (activeView.type === 'smart' && activeView.id === 'completed') {
-      return sorted.filter((item) => item.is_completed)
-    }
-
-    return sorted.filter((item) => {
-      if (item.is_completed) return false
-      if (activeView.type === 'project') return item.project_id === activeView.id
-      if (activeView.id === 'inbox') return item.project_id === null
-      if (activeView.id === 'today') return item.due_date !== null && item.due_date <= today
-      if (activeView.id === 'next7') return item.due_date !== null && item.due_date <= in7
-      return false
-    })
-  }, [tasks, activeView])
+  const todayISO = useTodayISO()
+  const { visibleTasks: visibleActiveTasks } = useMemo(
+    () => selectTaskView(tasks, activeView, todayISO),
+    [tasks, activeView, todayISO]
+  )
 
   useEffect(() => {
     if (isAuthScreenVisible || isSettingsOpen) return
@@ -570,6 +560,7 @@ export function App() {
               }
             >
               <TaskDetailPanel
+                key={selectedTask?.id}
                 task={selectedTask}
                 onClose={selectedTask ? () => selectTask(null) : undefined}
               />
@@ -597,6 +588,7 @@ export function App() {
             </SheetDescription>
             <div className="min-h-0 flex-1 overflow-hidden">
               <TaskDetailPanel
+                key={selectedTask?.id}
                 task={selectedTask}
                 onClose={() => selectTask(null)}
               />

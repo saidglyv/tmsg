@@ -1,3 +1,5 @@
+import { useUiStore } from '@/stores/useUiStore'
+import { useTaskStore } from '@/stores/useTaskStore'
 import { useMemo, useState } from 'react'
 import {
   DndContext,
@@ -42,7 +44,6 @@ import { useShouldReduceMotion } from '@/lib/use-reduced-motion'
 import { cn } from '@/lib/utils'
 import { useContextMenuStore } from '@/stores/useContextMenuStore'
 import { useSettingsStore } from '@/stores/useSettingsStore'
-import { useTaskStore } from '@/stores/useTaskStore'
 import type { Project, Task, TaskStatus } from '@/types'
 
 interface KanbanCardProps {
@@ -342,9 +343,9 @@ export function KanbanBoard({
 }: KanbanBoardProps) {
   const { t } = useTranslation()
   const reduceMotion = useShouldReduceMotion()
-  const activeView = useTaskStore((s) => s.activeView)
-  const selectedTaskId = useTaskStore((s) => s.selectedTaskId)
-  const selectTask = useTaskStore((s) => s.selectTask)
+  const activeView = useUiStore((s) => s.activeView)
+  const selectedTaskId = useUiStore((s) => s.selectedTaskId)
+  const selectTask = useUiStore((s) => s.selectTask)
   const setTaskStatus = useTaskStore((s) => s.setTaskStatus)
   const addTask = useTaskStore((s) => s.addTask)
 

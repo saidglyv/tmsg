@@ -1,3 +1,5 @@
+import { useUiStore } from '@/stores/useUiStore'
+import { useTaskStore } from '@/stores/useTaskStore'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import {
   Calendar,
@@ -20,7 +22,6 @@ import { cn } from '@/lib/utils'
 import { useContextMenuStore } from '@/stores/useContextMenuStore'
 import { useFocusStore } from '@/stores/useFocusStore'
 import { useSettingsStore } from '@/stores/useSettingsStore'
-import { useTaskStore } from '@/stores/useTaskStore'
 import type { Priority } from '@/types'
 
 export function GlobalContextMenu() {
@@ -32,9 +33,9 @@ export function GlobalContextMenu() {
   const updateTask = useTaskStore((s) => s.updateTask)
   const duplicateTask = useTaskStore((s) => s.duplicateTask)
   const deleteTask = useTaskStore((s) => s.deleteTask)
-  const toggleTaskSelection = useTaskStore((s) => s.toggleTaskSelection)
+  const toggleTaskSelection = useUiStore((s) => s.toggleTaskSelection)
   const updateProject = useTaskStore((s) => s.updateProject)
-  const setActiveSection = useTaskStore((s) => s.setActiveSection)
+  const setActiveSection = useUiStore((s) => s.setActiveSection)
 
   const setLinkedTaskId = useFocusStore((s) => s.setLinkedTaskId)
   const startTimer = useFocusStore((s) => s.startTimer)
@@ -118,7 +119,7 @@ export function GlobalContextMenu() {
         <div className="my-1 h-px bg-border/70" />
 
         <div className="px-2.5 py-1">
-          <span className="mb-1.5 block text-[10.5px] font-medium text-muted-foreground">
+          <span className="mb-1.5 block text-xs font-medium text-muted-foreground">
             {t.projects.colorLabel}
           </span>
           <div className="grid w-fit grid-cols-4 gap-2">

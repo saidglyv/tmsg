@@ -562,6 +562,7 @@ export interface Translations {
     taskCompleted: string
     taskReopened: string
     taskDeleted: string
+    taskUpdated: string
     taskRescheduled: string
     bulkCompleted: string
     bulkDeleted: string

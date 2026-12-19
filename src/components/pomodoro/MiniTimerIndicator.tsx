@@ -1,10 +1,11 @@
+import { useUiStore } from '@/stores/useUiStore'
+import { useTaskStore } from '@/stores/useTaskStore'
 import { Pause, Play, Timer, Volume2 } from 'lucide-react'
 import { useTranslation } from '@/i18n/useTranslation'
 import { getPomodoroModeLabels } from '@/lib/constants'
 import { formatTimerClock } from '@/lib/date-utils'
 import { cn } from '@/lib/utils'
 import { useFocusStore } from '@/stores/useFocusStore'
-import { useTaskStore } from '@/stores/useTaskStore'
 
 interface MiniTimerIndicatorProps {
   compact?: boolean
@@ -27,7 +28,7 @@ export function MiniTimerIndicator({
   const toggleTimer = useFocusStore((s) => s.toggleTimer)
 
   const tasks = useTaskStore((s) => s.tasks)
-  const setActiveSection = useTaskStore((s) => s.setActiveSection)
+  const setActiveSection = useUiStore((s) => s.setActiveSection)
 
   const fullDurationSec = durations[mode] * 60
   const isModified = remainingSeconds !== fullDurationSec
@@ -118,7 +119,7 @@ export function MiniTimerIndicator({
               </span>
               {noisePlaying && <Volume2 className="h-3 w-3 text-primary" />}
             </div>
-            <p className="truncate text-[10.5px] text-muted-foreground">
+            <p className="truncate text-xs text-muted-foreground">
               {linkedTask ? linkedTask.title : t.pomodoro.goToFocus}
             </p>
           </div>

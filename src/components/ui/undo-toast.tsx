@@ -1,9 +1,9 @@
+import { useUiStore } from '@/stores/useUiStore'
 import { AnimatePresence, motion } from 'framer-motion'
 import { RotateCcw, X } from 'lucide-react'
 import { useTranslation } from '@/i18n/useTranslation'
 import { useShouldReduceMotion } from '@/lib/use-reduced-motion'
 import { cn } from '@/lib/utils'
-import { useTaskStore } from '@/stores/useTaskStore'
 import { useUndoStore } from '@/stores/useUndoStore'
 
 export function UndoToast() {
@@ -11,7 +11,7 @@ export function UndoToast() {
   const current = useUndoStore((s) => s.current)
   const triggerUndo = useUndoStore((s) => s.triggerUndo)
   const dismissUndo = useUndoStore((s) => s.dismissUndo)
-  const hasBulkSelection = useTaskStore((s) => s.selectedTaskIds.length > 0)
+  const hasBulkSelection = useUiStore((s) => s.selectedTaskIds.length > 0)
   const reduceMotion = useShouldReduceMotion()
 
   const label = current

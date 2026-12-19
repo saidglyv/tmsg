@@ -98,13 +98,6 @@ export function isToday(dueDate: string | null): boolean {
   return dueDate === getTodayISO()
 }
 
-export function isWithinNext7Days(dueDate: string | null): boolean {
-  if (!dueDate) return false
-  const today = getTodayISO()
-  const in7 = addDaysISO(6)
-  return dueDate >= today && dueDate <= in7
-}
-
 export function formatDateByPattern(iso: string, pattern?: DateFormat): string {
   const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso)
   if (!match) return iso

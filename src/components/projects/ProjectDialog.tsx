@@ -1,3 +1,5 @@
+import { useUiStore } from '@/stores/useUiStore'
+import { useTaskStore } from '@/stores/useTaskStore'
 import { useMemo, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { DialogFooter } from '@/components/ui/dialog'
@@ -6,7 +8,6 @@ import { ResponsiveModal } from '@/components/ui/responsive-modal'
 import { useTranslation } from '@/i18n/useTranslation'
 import { PROJECT_COLORS, PROJECT_ICONS, getProjectIconList } from '@/lib/constants'
 import { cn } from '@/lib/utils'
-import { useTaskStore } from '@/stores/useTaskStore'
 import type { Project, ProjectIconName } from '@/types'
 
 interface ProjectDialogProps {
@@ -25,7 +26,7 @@ function ProjectForm({
   const { t } = useTranslation()
   const addProject = useTaskStore((s) => s.addProject)
   const updateProject = useTaskStore((s) => s.updateProject)
-  const setActiveView = useTaskStore((s) => s.setActiveView)
+  const setActiveView = useUiStore((s) => s.setActiveView)
 
   const [name, setName] = useState(() => project?.name ?? '')
   const [color, setColor] = useState<string>(() => project?.color ?? PROJECT_COLORS[0])

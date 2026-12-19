@@ -564,6 +564,7 @@ export const az: Translations = {
     taskCompleted: 'Tapşırıq tamamlandı',
     taskReopened: 'Tapşırıq yenidən açıldı',
     taskDeleted: 'Tapşırıq silindi',
+    taskUpdated: 'Tapşırıq yeniləndi',
     taskRescheduled: 'Tapşırığın vaxtı dəyişdirildi',
     bulkCompleted: '{count} tapşırıq tamamlandı',
     bulkDeleted: '{count} tapşırıq silindi',

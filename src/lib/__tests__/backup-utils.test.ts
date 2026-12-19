@@ -71,7 +71,7 @@ const SAMPLE_TASKS: Task[] = [
 
 describe('backup-utils', () => {
   beforeEach(() => {
-    useTaskStore.setState({ projects: [], tasks: [], selectedTaskId: null, selectedTaskIds: [] })
+    useTaskStore.setState({ projects: [], tasks: [] })
     useHabitsStore.setState({ habits: [] })
     useFocusStore.setState({ focus_sessions: [] })
     useSettingsStore.setState({ cloud: createDefaultCloudSettings('en') })

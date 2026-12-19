@@ -1,3 +1,6 @@
+import { useTodayISO } from '@/hooks/useTodayISO'
+import { useUiStore } from '@/stores/useUiStore'
+import { useTaskStore } from '@/stores/useTaskStore'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import {
   DndContext,
@@ -48,7 +51,6 @@ import {
 } from '@/lib/date-utils'
 import { cn } from '@/lib/utils'
 import { useSettingsStore } from '@/stores/useSettingsStore'
-import { useTaskStore } from '@/stores/useTaskStore'
 import type { CalendarViewMode, Project, Task } from '@/types'
 
 interface DroppableTimeSlotProps {
@@ -100,7 +102,7 @@ export function CalendarView() {
   const updateTask = useTaskStore((s) => s.updateTask)
   const addTask = useTaskStore((s) => s.addTask)
   const toggleTaskComplete = useTaskStore((s) => s.toggleTaskComplete)
-  const setSidebarOpen = useTaskStore((s) => s.setSidebarOpen)
+  const setSidebarOpen = useUiStore((s) => s.setSidebarOpen)
 
   const weekStart = useSettingsStore((s) => s.cloud.weekStart)
   const timeFormat = useSettingsStore((s) => s.cloud.timeFormat)
@@ -119,7 +121,7 @@ export function CalendarView() {
   })
 
   const scrollContainerRef = useRef<HTMLDivElement | null>(null)
-  const todayISO = getTodayISO()
+  const todayISO = useTodayISO()
 
   useEffect(() => {
     const timer = window.setInterval(() => {
@@ -578,6 +580,7 @@ export function CalendarView() {
             <SheetDescription className="sr-only">{t.calendar.title}</SheetDescription>
             <div className="min-h-0 flex-1 overflow-hidden">
               <TaskDetailPanel
+                key={editingTask?.id}
                 task={editingTask}
                 onClose={() => setEditingTaskId(null)}
               />

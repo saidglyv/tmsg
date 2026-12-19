@@ -1,4 +1,7 @@
-import { useMemo, useState } from 'react'
+import { useSyncStore } from '@/stores/useSyncStore'
+import { useUiStore } from '@/stores/useUiStore'
+import { useTaskStore } from '@/stores/useTaskStore'
+import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import {
@@ -49,8 +52,55 @@ import { addDaysISO, formatDuration, getTodayISO } from '@/lib/date-utils'
 import { SEED_EPOCH_ISO, cn } from '@/lib/utils'
 import { useFocusStore } from '@/stores/useFocusStore'
 import { useSettingsStore } from '@/stores/useSettingsStore'
-import { useTaskStore } from '@/stores/useTaskStore'
 import type { Priority, Recurrence, Task, TaskStatus } from '@/types'
+
+type Draft = Partial<Pick<Task, 'title' | 'description_md'>>
+
+function useTaskDraft(id: string | undefined) {
+  const [draft, setDraft] = useState<Draft>({})
+  const pending = useRef<Draft>({})
+  const timer = useRef<number | undefined>(undefined)
+  const [owner] = useState(() => useSyncStore.getState().user?.id)
+
+  const commit = useCallback((finish: boolean) => {
+    window.clearTimeout(timer.current)
+    const patch = pending.current
+    if (!id || useSyncStore.getState().user?.id !== owner) return
+    // Keep a blank title editable during typing, but revert it on blur.
+    const blank = patch.title !== undefined && !patch.title.trim()
+    const next: Draft = {}
+    if (patch.title !== undefined && !blank) next.title = patch.title
+    if (patch.description_md !== undefined) next.description_md = patch.description_md
+    pending.current = blank && !finish ? { title: patch.title } : {}
+    if (Object.keys(next).length) useTaskStore.getState().updateTask(id, next)
+  }, [id, owner])
+
+  function flush() {
+    commit(true)
+    setDraft({})
+  }
+
+  function edit(patch: Draft) {
+    pending.current = { ...pending.current, ...patch }
+    setDraft(pending.current)
+    window.clearTimeout(timer.current)
+    timer.current = window.setTimeout(() => {
+      commit(false)
+      setDraft(pending.current)
+    }, 300)
+  }
+
+  useLayoutEffect(() => {
+    const save = () => commit(true)
+    window.addEventListener('pagehide', save)
+    return () => {
+      window.removeEventListener('pagehide', save)
+      save()
+    }
+  }, [commit])
+
+  return { draft, edit, flush }
+}
 
 interface TaskDetailPanelProps {
   task: Task | null
@@ -59,6 +109,7 @@ interface TaskDetailPanelProps {
 }
 
 export function TaskDetailPanel({ task, onClose, className }: TaskDetailPanelProps) {
+  const { draft, edit, flush } = useTaskDraft(task?.id)
   const { t, language, locale } = useTranslation()
   const projects = useTaskStore((s) => s.projects)
   const allTasks = useTaskStore((s) => s.tasks)
@@ -72,7 +123,7 @@ export function TaskDetailPanel({ task, onClose, className }: TaskDetailPanelPro
   const deleteSubtask = useTaskStore((s) => s.deleteSubtask)
   const addTagToTask = useTaskStore((s) => s.addTagToTask)
   const removeTagFromTask = useTaskStore((s) => s.removeTagFromTask)
-  const setActiveSection = useTaskStore((s) => s.setActiveSection)
+  const setActiveSection = useUiStore((s) => s.setActiveSection)
 
   const setLinkedTaskId = useFocusStore((s) => s.setLinkedTaskId)
   const startTimer = useFocusStore((s) => s.startTimer)
@@ -258,8 +309,9 @@ export function TaskDetailPanel({ task, onClose, className }: TaskDetailPanelPro
         <div>
           <input
             type="text"
-            value={task.title}
-            onChange={(e) => updateTask(task.id, { title: e.target.value })}
+            value={draft.title ?? task.title}
+            onBlur={flush}
+            onChange={(e) => edit({ title: e.target.value })}
             placeholder={t.tasks.taskTitlePlaceholder}
             className={cn(
               'w-full bg-transparent text-base font-semibold leading-snug text-foreground placeholder:text-muted-foreground focus:outline-none',
@@ -530,8 +582,9 @@ export function TaskDetailPanel({ task, onClose, className }: TaskDetailPanelPro
 
           {mdMode === 'edit' ? (
             <Textarea
-              value={task.description_md}
-              onChange={(e) => updateTask(task.id, { description_md: e.target.value })}
+              value={draft.description_md ?? task.description_md}
+              onBlur={flush}
+              onChange={(e) => edit({ description_md: e.target.value })}
               placeholder={t.tasks.mdPlaceholder}
               className="min-h-[120px] resize-y bg-background/50 font-mono text-xs leading-relaxed"
             />

@@ -1,3 +1,7 @@
+import { selectTaskView } from '@/lib/task-domain'
+import { useTodayISO } from '@/hooks/useTodayISO'
+import { useUiStore } from '@/stores/useUiStore'
+import { useTaskStore } from '@/stores/useTaskStore'
 import { useMemo, useRef, useState, type RefObject } from 'react'
 import {
   DndContext,
@@ -39,14 +43,12 @@ import { QuickAddTask } from '@/components/tasks/QuickAddTask'
 import { TaskItem } from '@/components/tasks/TaskItem'
 import { useTranslation } from '@/i18n/useTranslation'
 import { PROJECT_ICONS } from '@/lib/constants'
-import { addDaysISO, getTodayISO } from '@/lib/date-utils'
 import { triggerHaptic } from '@/lib/haptics'
 import { syncEngine } from '@/lib/sync-engine'
 import { cn } from '@/lib/utils'
 import { useSettingsStore } from '@/stores/useSettingsStore'
 import { useSyncStore } from '@/stores/useSyncStore'
-import { useTaskStore } from '@/stores/useTaskStore'
-import type { Project, Task } from '@/types'
+import type { Project } from '@/types'
 
 interface TaskListPanelProps {
   quickAddRef: RefObject<HTMLInputElement | null>
@@ -58,22 +60,22 @@ export function TaskListPanel({ quickAddRef }: TaskListPanelProps) {
   const { t } = useTranslation()
   const tasks = useTaskStore((s) => s.tasks)
   const projects = useTaskStore((s) => s.projects)
-  const activeView = useTaskStore((s) => s.activeView)
-  const taskLayoutMode = useTaskStore((s) => s.taskLayoutMode)
-  const setTaskLayoutMode = useTaskStore((s) => s.setTaskLayoutMode)
-  const selectedTaskId = useTaskStore((s) => s.selectedTaskId)
-  const selectedTaskIds = useTaskStore((s) => s.selectedTaskIds)
-  const selectTask = useTaskStore((s) => s.selectTask)
-  const toggleTaskSelection = useTaskStore((s) => s.toggleTaskSelection)
+  const activeView = useUiStore((s) => s.activeView)
+  const taskLayoutMode = useUiStore((s) => s.taskLayoutMode)
+  const setTaskLayoutMode = useUiStore((s) => s.setTaskLayoutMode)
+  const selectedTaskId = useUiStore((s) => s.selectedTaskId)
+  const selectedTaskIds = useUiStore((s) => s.selectedTaskIds)
+  const selectTask = useUiStore((s) => s.selectTask)
+  const toggleTaskSelection = useUiStore((s) => s.toggleTaskSelection)
   const toggleTaskComplete = useTaskStore((s) => s.toggleTaskComplete)
   const reorderTasks = useTaskStore((s) => s.reorderTasks)
   const loadSampleTasks = useTaskStore((s) => s.loadSampleTasks)
   const hasHydrated = useTaskStore((s) => s.hasHydrated)
-  const isZenMode = useTaskStore((s) => s.isZenMode)
-  const toggleZenMode = useTaskStore((s) => s.toggleZenMode)
-  const setSidebarOpen = useTaskStore((s) => s.setSidebarOpen)
-  const setSearchOpen = useTaskStore((s) => s.setSearchOpen)
-  const setMobileQuickAddOpen = useTaskStore((s) => s.setMobileQuickAddOpen)
+  const isZenMode = useUiStore((s) => s.isZenMode)
+  const toggleZenMode = useUiStore((s) => s.toggleZenMode)
+  const setSidebarOpen = useUiStore((s) => s.setSidebarOpen)
+  const setSearchOpen = useUiStore((s) => s.setSearchOpen)
+  const setMobileQuickAddOpen = useUiStore((s) => s.setMobileQuickAddOpen)
 
   const syncStatus = useSyncStore((s) => s.status)
   const lastSyncedAt = useSyncStore((s) => s.lastSyncedAt)
@@ -158,52 +160,11 @@ export function TaskListPanel({ quickAddRef }: TaskListPanelProps) {
     }
   }, [activeView, projectMap, t])
 
-  const { activeTasks, completedTasks, scopedTasks } = useMemo(() => {
-    const today = getTodayISO()
-    const in7 = addDaysISO(6)
-    const sorted = [...tasks].sort((a, b) => a.order - b.order)
-
-    if (activeView.type === 'smart' && activeView.id === 'completed') {
-      const done = sorted
-        .filter((item) => item.is_completed)
-        .sort((a, b) =>
-          (b.completed_at ?? b.updated_at).localeCompare(a.completed_at ?? a.updated_at)
-        )
-      return { activeTasks: [] as Task[], completedTasks: done, scopedTasks: done }
-    }
-
-    const matchesScope = (task: Task): boolean => {
-      if (activeView.type === 'project') {
-        return task.project_id === activeView.id
-      }
-      switch (activeView.id) {
-        case 'inbox':
-          return task.project_id === null
-        case 'today':
-          return task.due_date !== null && task.due_date <= today
-        case 'next7':
-          return task.due_date !== null && task.due_date <= in7
-        default:
-          return false
-      }
-    }
-
-    const active: Task[] = []
-    const completed: Task[] = []
-    const allScoped: Task[] = []
-
-    for (const task of sorted) {
-      if (!matchesScope(task)) continue
-      allScoped.push(task)
-      if (task.is_completed) {
-        completed.push(task)
-      } else {
-        active.push(task)
-      }
-    }
-
-    return { activeTasks: active, completedTasks: completed, scopedTasks: allScoped }
-  }, [tasks, activeView])
+  const todayISO = useTodayISO()
+  const { activeTasks, completedTasks, scopedTasks } = useMemo(
+    () => selectTaskView(tasks, activeView, todayISO),
+    [tasks, activeView, todayISO]
+  )
 
   const isCompletedView = activeView.type === 'smart' && activeView.id === 'completed'
   const orderedVisibleIds = useMemo(

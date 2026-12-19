@@ -1,3 +1,5 @@
+import { useUiStore } from '@/stores/useUiStore'
+import { useTaskStore } from '@/stores/useTaskStore'
 import { AnimatePresence, motion } from 'framer-motion'
 import {
   Calendar,
@@ -20,7 +22,6 @@ import { PRIORITY_META, getPriorityLabel } from '@/lib/constants'
 import { addDaysISO, getTodayISO } from '@/lib/date-utils'
 import { useShouldReduceMotion } from '@/lib/use-reduced-motion'
 import { cn } from '@/lib/utils'
-import { useTaskStore } from '@/stores/useTaskStore'
 import type { Priority } from '@/types'
 
 interface BulkActionBarProps {
@@ -30,10 +31,10 @@ interface BulkActionBarProps {
 export function BulkActionBar({ visibleTaskIds }: BulkActionBarProps) {
   const { t } = useTranslation()
   const reduceMotion = useShouldReduceMotion()
-  const selectedIds = useTaskStore((s) => s.selectedTaskIds)
+  const selectedIds = useUiStore((s) => s.selectedTaskIds)
   const projects = useTaskStore((s) => s.projects)
-  const selectAllTasks = useTaskStore((s) => s.selectAllTasks)
-  const clearTaskSelection = useTaskStore((s) => s.clearTaskSelection)
+  const selectAllTasks = useUiStore((s) => s.selectAllTasks)
+  const clearTaskSelection = useUiStore((s) => s.clearTaskSelection)
   const bulkCompleteTasks = useTaskStore((s) => s.bulkCompleteTasks)
   const bulkUpdateTasks = useTaskStore((s) => s.bulkUpdateTasks)
   const bulkDeleteTasks = useTaskStore((s) => s.bulkDeleteTasks)

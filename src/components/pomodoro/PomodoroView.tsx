@@ -1,3 +1,6 @@
+import { useTodayISO } from '@/hooks/useTodayISO'
+import { useUiStore } from '@/stores/useUiStore'
+import { useTaskStore } from '@/stores/useTaskStore'
 import { useMemo, useState } from 'react'
 import {
   Check,
@@ -38,15 +41,14 @@ import {
   formatDuration,
   formatShortWeekdayAndDay,
   formatTimerClock,
-  getTodayISO,
 } from '@/lib/date-utils'
 import { cn } from '@/lib/utils'
 import { useFocusStore } from '@/stores/useFocusStore'
 import { useSettingsStore } from '@/stores/useSettingsStore'
-import { useTaskStore } from '@/stores/useTaskStore'
 import type { PomodoroMode } from '@/types'
 
 export function PomodoroView() {
+  const todayISO = useTodayISO()
   const { t, language, locale } = useTranslation()
   const mode = useFocusStore((s) => s.mode)
   const durations = useFocusStore((s) => s.durations)
@@ -72,7 +74,7 @@ export function PomodoroView() {
 
   const tasks = useTaskStore((s) => s.tasks)
   const toggleTaskComplete = useTaskStore((s) => s.toggleTaskComplete)
-  const setSidebarOpen = useTaskStore((s) => s.setSidebarOpen)
+  const setSidebarOpen = useUiStore((s) => s.setSidebarOpen)
 
   const sessionsBeforeLong = useSettingsStore((s) => s.cloud.sessionsBeforeLongBreak)
   const timeFormat = useSettingsStore((s) => s.cloud.timeFormat)
@@ -110,7 +112,7 @@ export function PomodoroView() {
   const currentCycleIndex = (completedFocusCount % Math.max(1, sessionsBeforeLong)) + 1
 
   const stats = useMemo(() => {
-    const today = getTodayISO()
+    const today = todayISO
     const weekStart = addDaysISO(-6)
 
     let todayMinutes = 0
@@ -154,7 +156,7 @@ export function PomodoroView() {
       last7Days,
       maxDayMinutes,
     }
-  }, [focusSessions, language])
+  }, [focusSessions, language, todayISO])
 
   const formatSessionTime = (iso: string): string => {
     const date = new Date(iso)
@@ -373,7 +375,7 @@ export function PomodoroView() {
                     <Link2 className="h-3.5 w-3.5" />
                     {t.pomodoro.linkedTask}
                     {linkedTask && linkedTask.focused_minutes > 0 && (
-                      <span className="rounded bg-primary/15 px-1.5 py-0.2 text-[10.5px] font-semibold text-primary">
+                      <span className="rounded bg-primary/15 px-1.5 py-0.2 text-xs font-semibold text-primary">
                         {formatDuration(linkedTask.focused_minutes, language)}
                       </span>
                     )}
@@ -555,7 +557,7 @@ export function PomodoroView() {
                       </div>
                       <span
                         className={cn(
-                          'text-[10.5px]',
+                          'text-xs',
                           day.isToday
                             ? 'font-semibold text-foreground'
                             : 'text-muted-foreground'
@@ -611,8 +613,8 @@ export function PomodoroView() {
                         <p className="truncate text-xs font-medium text-foreground">
                           {session.task_title ?? t.pomodoro.freeFocus}
                         </p>
-                        <p className="mt-0.5 text-[10.5px] text-muted-foreground">
-                          {session.date === getTodayISO()
+                        <p className="mt-0.5 text-xs text-muted-foreground">
+                          {session.date === todayISO
                             ? t.common.today
                             : formatDateByPattern(session.date)}{' '}
                           · {formatSessionTime(session.completed_at)}

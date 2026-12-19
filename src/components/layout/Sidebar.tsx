@@ -1,3 +1,7 @@
+import { selectTaskView } from '@/lib/task-domain'
+import { useTodayISO } from '@/hooks/useTodayISO'
+import { useUiStore } from '@/stores/useUiStore'
+import { useTaskStore } from '@/stores/useTaskStore'
 import { useMemo, useState } from 'react'
 import {
   BarChart3,
@@ -40,14 +44,12 @@ import { ProjectDialog } from '@/components/projects/ProjectDialog'
 import { SyncStatusIndicator } from '@/components/sync/SyncStatusIndicator'
 import { useTranslation } from '@/i18n/useTranslation'
 import { PROJECT_ICONS } from '@/lib/constants'
-import { addDaysISO, getTodayISO } from '@/lib/date-utils'
 import { isDesktopTauri } from '@/lib/tauri-runtime'
 import { resolveEffectiveDark } from '@/lib/theme-engine'
 import { cn } from '@/lib/utils'
 import { useContextMenuStore } from '@/stores/useContextMenuStore'
 import { useFocusStore } from '@/stores/useFocusStore'
 import { useSettingsStore } from '@/stores/useSettingsStore'
-import { useTaskStore } from '@/stores/useTaskStore'
 import type { AppSection, Project, SmartListId } from '@/types'
 
 interface SidebarProps {
@@ -59,11 +61,11 @@ export function Sidebar({ className, onNavigate }: SidebarProps) {
   const { t } = useTranslation()
   const tasks = useTaskStore((s) => s.tasks)
   const projects = useTaskStore((s) => s.projects)
-  const activeView = useTaskStore((s) => s.activeView)
-  const activeSection = useTaskStore((s) => s.activeSection)
-  const setActiveView = useTaskStore((s) => s.setActiveView)
-  const setActiveSection = useTaskStore((s) => s.setActiveSection)
-  const setSearchOpen = useTaskStore((s) => s.setSearchOpen)
+  const activeView = useUiStore((s) => s.activeView)
+  const activeSection = useUiStore((s) => s.activeSection)
+  const setActiveView = useUiStore((s) => s.setActiveView)
+  const setActiveSection = useUiStore((s) => s.setActiveSection)
+  const setSearchOpen = useUiStore((s) => s.setSearchOpen)
   const deleteProject = useTaskStore((s) => s.deleteProject)
   const openProjectMenu = useContextMenuStore((s) => s.openProjectMenu)
   const timerRunning = useFocusStore((s) => s.isRunning)
@@ -112,36 +114,8 @@ export function Sidebar({ className, onNavigate }: SidebarProps) {
     return all
   }, [enabledModules, t])
 
-  const counts = useMemo(() => {
-    const today = getTodayISO()
-    const in7 = addDaysISO(6)
-
-    let inbox = 0
-    let todayCount = 0
-    let next7 = 0
-    let completed = 0
-    const byProject: Record<string, number> = {}
-
-    for (const task of tasks) {
-      if (task.is_completed) {
-        completed += 1
-        continue
-      }
-      if (task.project_id === null) {
-        inbox += 1
-      } else {
-        byProject[task.project_id] = (byProject[task.project_id] ?? 0) + 1
-      }
-      if (task.due_date && task.due_date <= today) {
-        todayCount += 1
-      }
-      if (task.due_date && task.due_date <= in7) {
-        next7 += 1
-      }
-    }
-
-    return { inbox, today: todayCount, next7, completed, byProject }
-  }, [tasks])
+  const todayISO = useTodayISO()
+  const counts = useMemo(() => selectTaskView(tasks, null, todayISO).counts, [tasks, todayISO])
 
   const sortedProjects = useMemo(
     () => [...projects].sort((a, b) => a.order - b.order),
@@ -313,7 +287,7 @@ export function Sidebar({ className, onNavigate }: SidebarProps) {
                   title={item.label}
                   onClick={() => handleSelectSection(item.id)}
                   className={cn(
-                    'relative flex flex-col items-center justify-center gap-0.5 rounded-lg py-1.5 text-[9.5px] leading-tight font-medium tracking-tight transition-colors',
+                    'relative flex flex-col items-center justify-center gap-0.5 rounded-lg py-1.5 text-xs leading-tight font-medium tracking-tight transition-colors',
                     isActive
                       ? 'bg-primary text-primary-foreground shadow-xs'
                       : 'text-muted-foreground hover:bg-sidebar-accent hover:text-foreground'
@@ -506,7 +480,7 @@ export function Sidebar({ className, onNavigate }: SidebarProps) {
           <button
             type="button"
             onClick={() => openSettings()}
-            className="text-[10.5px] opacity-75 transition-opacity hover:opacity-100"
+            className="text-xs opacity-75 transition-opacity hover:opacity-100"
           >
             {t.nav.settings}
           </button>

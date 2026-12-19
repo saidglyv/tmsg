@@ -1,3 +1,6 @@
+import { useTodayISO } from '@/hooks/useTodayISO'
+import { useUiStore } from '@/stores/useUiStore'
+import { useTaskStore } from '@/stores/useTaskStore'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import {
   Activity,
@@ -17,7 +20,6 @@ import {
   formatDuration,
   formatShortWeekdayAndDay,
   getStartOfWeekISO,
-  getTodayISO,
   parseISODate,
 } from '@/lib/date-utils'
 import { getBestStreak, isHabitCompletedOnDate } from '@/lib/habit-utils'
@@ -25,7 +27,6 @@ import { cn } from '@/lib/utils'
 import { useFocusStore } from '@/stores/useFocusStore'
 import { useHabitsStore } from '@/stores/useHabitsStore'
 import { useSettingsStore } from '@/stores/useSettingsStore'
-import { useTaskStore } from '@/stores/useTaskStore'
 import type { Priority } from '@/types'
 
 interface DayActivityStats {
@@ -42,12 +43,12 @@ export function AnalyticsView() {
   const { t, language, locale } = useTranslation()
   const tasks = useTaskStore((s) => s.tasks)
   const projects = useTaskStore((s) => s.projects)
-  const setSidebarOpen = useTaskStore((s) => s.setSidebarOpen)
+  const setSidebarOpen = useUiStore((s) => s.setSidebarOpen)
   const focusSessions = useFocusStore((s) => s.focus_sessions)
   const habits = useHabitsStore((s) => s.habits)
   const weekStart = useSettingsStore((s) => s.cloud.weekStart)
 
-  const todayISO = getTodayISO()
+  const todayISO = useTodayISO()
   const [hoveredDay, setHoveredDay] = useState<DayActivityStats | null>(null)
   const heatmapScrollRef = useRef<HTMLDivElement | null>(null)
 
@@ -419,7 +420,7 @@ export function AnalyticsView() {
             </div>
 
             {/* Heatmap Legend */}
-            <div className="mt-3 flex items-center justify-end gap-1.5 text-[10.5px] text-muted-foreground">
+            <div className="mt-3 flex items-center justify-end gap-1.5 text-xs text-muted-foreground">
               <span>{t.analytics.less}</span>
               {[0, 2, 4, 6, 9].map((lvl) => (
                 <span

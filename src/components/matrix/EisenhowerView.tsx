@@ -1,3 +1,5 @@
+import { useUiStore } from '@/stores/useUiStore'
+import { useTaskStore } from '@/stores/useTaskStore'
 import { useMemo, useState } from 'react'
 import {
   DndContext,
@@ -42,7 +44,6 @@ import { formatDuration, formatHumanDate, getTodayISO, isOverdue } from '@/lib/d
 import { useShouldReduceMotion } from '@/lib/use-reduced-motion'
 import { cn } from '@/lib/utils'
 import { useContextMenuStore } from '@/stores/useContextMenuStore'
-import { useTaskStore } from '@/stores/useTaskStore'
 import type { Priority, Project, Task } from '@/types'
 
 interface MatrixCardProps {
@@ -105,7 +106,7 @@ function MatrixCard({
           {task.title}
         </p>
 
-        <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[10.5px] text-muted-foreground">
+        <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-muted-foreground">
           {task.due_date && (
             <span className={cn('inline-flex items-center gap-1', overdue && 'text-rose-500')}>
               <Calendar className="h-2.5 w-2.5" />
@@ -289,7 +290,7 @@ export function EisenhowerView() {
   const updateTask = useTaskStore((s) => s.updateTask)
   const addTask = useTaskStore((s) => s.addTask)
   const toggleTaskComplete = useTaskStore((s) => s.toggleTaskComplete)
-  const setSidebarOpen = useTaskStore((s) => s.setSidebarOpen)
+  const setSidebarOpen = useUiStore((s) => s.setSidebarOpen)
 
   const [projectFilter, setProjectFilter] = useState<string>('__all__')
   const [draggingId, setDraggingId] = useState<string | null>(null)
@@ -523,6 +524,7 @@ export function EisenhowerView() {
             <SheetDescription className="sr-only">{t.matrix.title}</SheetDescription>
             <div className="min-h-0 flex-1 overflow-hidden">
               <TaskDetailPanel
+                key={inspectingTask?.id}
                 task={inspectingTask}
                 onClose={() => setInspectingTaskId(null)}
               />

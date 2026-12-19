@@ -564,6 +564,7 @@ export const tr: Translations = {
     taskCompleted: 'Görev tamamlandı',
     taskReopened: 'Görev yeniden açıldı',
     taskDeleted: 'Görev silindi',
+    taskUpdated: 'Görev güncellendi',
     taskRescheduled: 'Görev tarihi güncellendi',
     bulkCompleted: '{count} görev tamamlandı',
     bulkDeleted: '{count} görev silindi',
