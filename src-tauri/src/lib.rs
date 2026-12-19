@@ -3,15 +3,16 @@
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
 mod desktop {
     use serde::{Deserialize, Serialize};
-    use std::{fs, path::PathBuf, sync::Mutex};
+    use std::{fs, io::Write, path::Path, sync::Mutex};
     use tauri::{
         menu::{Menu, MenuItem},
         tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent},
         App, AppHandle, Emitter, Manager, Window, WindowEvent,
     };
     use tauri_plugin_autostart::{MacosLauncher, ManagerExt as AutostartExt};
-    use tauri_plugin_global_shortcut::{GlobalShortcutExt, ShortcutState};
+    use tauri_plugin_global_shortcut::{GlobalShortcutExt, Modifiers, Shortcut, ShortcutState};
     use tauri_plugin_window_state::{AppHandleExt as WindowStateExt, StateFlags};
+    use tempfile::NamedTempFile;
 
     pub const QUICK_ADD_EVENT: &str = "tmsg://quick-add";
     const DEFAULT_SHORTCUT: &str = "Alt+Shift+T";
@@ -54,29 +55,39 @@ mod desktop {
         pub prefs: Mutex<DesktopPrefs>,
     }
 
-    fn prefs_file_path(app: &AppHandle) -> Option<PathBuf> {
-        let dir = app.path().app_config_dir().ok()?;
-        let _ = fs::create_dir_all(&dir);
-        Some(dir.join("desktop-prefs.json"))
-    }
+    const PREFS_FILE: &str = "desktop-prefs.json";
 
     fn load_prefs(app: &AppHandle) -> DesktopPrefs {
-        if let Some(path) = prefs_file_path(app) {
-            if let Ok(raw) = fs::read_to_string(path) {
-                if let Ok(parsed) = serde_json::from_str::<DesktopPrefs>(&raw) {
-                    return parsed;
-                }
-            }
-        }
-        DesktopPrefs::default()
+        app.path()
+            .app_config_dir()
+            .ok()
+            .and_then(|dir| fs::read(dir.join(PREFS_FILE)).ok())
+            .and_then(|raw| serde_json::from_slice(&raw).ok())
+            .unwrap_or_default()
     }
 
-    fn save_prefs(app: &AppHandle, prefs: &DesktopPrefs) {
-        if let Some(path) = prefs_file_path(app) {
-            if let Ok(json) = serde_json::to_string_pretty(prefs) {
-                let _ = fs::write(path, json);
-            }
+    fn write_prefs(dir: &Path, prefs: &DesktopPrefs) -> std::io::Result<()> {
+        fs::create_dir_all(dir)?;
+        let mut temp = NamedTempFile::new_in(dir)?;
+        temp.write_all(&serde_json::to_vec_pretty(prefs).map_err(std::io::Error::other)?)?;
+        temp.as_file().sync_all()?;
+        // Same-directory persist atomically replaces an existing file on Windows too.
+        temp.persist(dir.join(PREFS_FILE)).map_err(|e| e.error)?;
+        Ok(())
+    }
+
+    fn save_prefs(app: &AppHandle, prefs: &DesktopPrefs) -> Result<(), String> {
+        let dir = app.path().app_config_dir().map_err(|e| e.to_string())?;
+        write_prefs(&dir, prefs).map_err(|e| format!("Failed to save desktop preferences: {e}"))
+    }
+
+    fn parse_shortcut(value: &str) -> Result<Shortcut, String> {
+        let shortcut = value.trim().parse::<Shortcut>().map_err(|e| e.to_string())?;
+        // Match the recorder in DesktopSettings. Shift alone still allows ordinary typing.
+        if shortcut.mods.difference(Modifiers::SHIFT).is_empty() {
+            return Err("Global shortcuts require Ctrl, Alt or Meta".into());
         }
+        Ok(shortcut)
     }
 
     pub fn show_and_focus_main_window(app: &AppHandle) {
@@ -91,7 +102,7 @@ mod desktop {
         app.handle()
             .plugin(tauri_plugin_autostart::init(MacosLauncher::LaunchAgent, None))?;
 
-        let initial_prefs = load_prefs(app.handle());
+        let mut initial_prefs = load_prefs(app.handle());
 
         let open_item = MenuItem::with_id(app, "open", "Open tmsg", true, None::<&str>)?;
         let quick_add_item =
@@ -142,11 +153,12 @@ mod desktop {
                 .build(),
         )?;
 
-        let shortcut_str = initial_prefs.global_shortcut.trim().to_string();
-        if !shortcut_str.is_empty() {
-            if let Err(err) = app.global_shortcut().register(shortcut_str.as_str()) {
-                eprintln!("Warning: failed to register global shortcut {shortcut_str}: {err}");
-            }
+        if parse_shortcut(&initial_prefs.global_shortcut).is_err() {
+            initial_prefs.global_shortcut = DEFAULT_SHORTCUT.into();
+        }
+        let shortcut = initial_prefs.global_shortcut.trim();
+        if let Err(err) = app.global_shortcut().register(shortcut) {
+            eprintln!("Warning: failed to register global shortcut {shortcut}: {err}");
         }
 
         if let Some(window) = app.get_webview_window("main") {
@@ -225,8 +237,12 @@ mod desktop {
             .prefs
             .lock()
             .map_err(|_| "Failed to lock desktop state".to_string())?;
-        prefs.close_to_tray = enabled;
-        save_prefs(&app, &prefs);
+        let next = DesktopPrefs {
+            close_to_tray: enabled,
+            ..prefs.clone()
+        };
+        save_prefs(&app, &next)?;
+        *prefs = next;
         Ok(())
     }
 
@@ -240,8 +256,12 @@ mod desktop {
             .prefs
             .lock()
             .map_err(|_| "Failed to lock desktop state".to_string())?;
-        prefs.start_minimized = enabled;
-        save_prefs(&app, &prefs);
+        let next = DesktopPrefs {
+            start_minimized: enabled,
+            ..prefs.clone()
+        };
+        save_prefs(&app, &next)?;
+        *prefs = next;
         Ok(())
     }
 
@@ -251,17 +271,25 @@ mod desktop {
         state: tauri::State<'_, DesktopState>,
         enabled: bool,
     ) -> Result<(), String> {
-        if let Some(window) = app.get_webview_window("main") {
-            window
-                .set_always_on_top(enabled)
-                .map_err(|e| e.to_string())?;
-        }
         let mut prefs = state
             .prefs
             .lock()
             .map_err(|_| "Failed to lock desktop state".to_string())?;
-        prefs.always_on_top = enabled;
-        save_prefs(&app, &prefs);
+        let window = app
+            .get_webview_window("main")
+            .ok_or("Main window unavailable")?;
+        let next = DesktopPrefs {
+            always_on_top: enabled,
+            ..prefs.clone()
+        };
+        window.set_always_on_top(enabled).map_err(|e| e.to_string())?;
+        if let Err(err) = save_prefs(&app, &next) {
+            window
+                .set_always_on_top(prefs.always_on_top)
+                .map_err(|rollback| format!("{err}. Rollback failed: {rollback}"))?;
+            return Err(err);
+        }
+        *prefs = next;
         Ok(())
     }
 
@@ -272,31 +300,73 @@ mod desktop {
         shortcut: String,
     ) -> Result<String, String> {
         let normalized = shortcut.trim().to_string();
-        let previous = state
-            .prefs
-            .lock()
-            .map_err(|_| "Failed to lock desktop state".to_string())?
-            .global_shortcut
-            .clone();
-
-        let _ = app.global_shortcut().unregister_all();
-
-        if !normalized.is_empty() {
-            if let Err(err) = app.global_shortcut().register(normalized.as_str()) {
-                if !previous.is_empty() {
-                    let _ = app.global_shortcut().register(previous.as_str());
-                }
-                return Err(format!("Failed to register shortcut '{normalized}': {err}"));
-            }
-        }
-
+        let key = parse_shortcut(&normalized)?;
         let mut prefs = state
             .prefs
             .lock()
             .map_err(|_| "Failed to lock desktop state".to_string())?;
-        prefs.global_shortcut = normalized.clone();
-        save_prefs(&app, &prefs);
+        let next = DesktopPrefs {
+            global_shortcut: normalized.clone(),
+            ..prefs.clone()
+        };
+        let manager = app.global_shortcut();
+        let previous = parse_shortcut(&prefs.global_shortcut)?;
+        let was_active = manager.is_registered(previous);
+        if was_active && previous.id() == key.id() {
+            save_prefs(&app, &next)?;
+        } else {
+            // Keep the previous binding until the OS accepts the new one.
+            manager.register(key).map_err(|e| e.to_string())?;
+            let undo_registration = |err: String| match manager.unregister(key) {
+                Ok(()) => err,
+                Err(rollback) => format!("{err}. Rollback failed: {rollback}"),
+            };
+            if was_active {
+                manager
+                    .unregister(previous)
+                    .map_err(|e| undo_registration(e.to_string()))?;
+            }
+            if let Err(err) = save_prefs(&app, &next) {
+                let err = undo_registration(err);
+                if was_active {
+                    manager.register(previous).map_err(|rollback| {
+                        format!("{err}. Failed to restore shortcut: {rollback}")
+                    })?;
+                }
+                return Err(err);
+            }
+        }
+        *prefs = next;
         Ok(normalized)
+    }
+
+    #[cfg(test)]
+    mod tests {
+        use super::*;
+
+        #[test]
+        fn shortcut_requires_a_modifier_and_a_key() {
+            for invalid in ["", "T", "Shift+T", "Ctrl+", "Alt+Shift", "Alt+X+Y"] {
+                assert!(parse_shortcut(invalid).is_err(), "{invalid}");
+            }
+            for valid in [DEFAULT_SHORTCUT, " Ctrl+K ", "Alt+F2"] {
+                assert!(parse_shortcut(valid).is_ok(), "{valid}");
+            }
+        }
+
+        #[test]
+        fn preferences_replace_the_file_and_report_io_errors() {
+            let dir = tempfile::tempdir().unwrap();
+            let mut prefs = DesktopPrefs::default();
+            write_prefs(dir.path(), &prefs).unwrap();
+            prefs.start_minimized = true;
+            write_prefs(dir.path(), &prefs).unwrap();
+            let path = dir.path().join(PREFS_FILE);
+            assert!(write_prefs(&path, &prefs).is_err());
+            let saved: DesktopPrefs = serde_json::from_slice(&fs::read(path).unwrap()).unwrap();
+            assert!(saved.start_minimized);
+            assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 1);
+        }
     }
 }
 

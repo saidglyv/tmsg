@@ -16,6 +16,13 @@ export function DesktopSettings() {
   const [recordingGlobalHotkey, setRecordingGlobalHotkey] = useState(false)
   const [desktopFeedback, setDesktopFeedback] = useState<string | null>(null)
 
+  function applySetting(change: Promise<void>, patch: Parameters<typeof updateLocal>[0]) {
+    setDesktopFeedback(null)
+    void change.then(() => updateLocal(patch)).catch((error: unknown) => {
+      setDesktopFeedback(String(error))
+    })
+  }
+
   // Sync live desktop status from Tauri Rust backend when opening Desktop tab
   useEffect(() => {
     if (!open || !desktopRuntime) return
@@ -87,9 +94,10 @@ export function DesktopSettings() {
           <ToggleSwitch
             checked={local.autostartEnabled}
             onChange={(next) => {
-              void setDesktopAutostart(next).then((actual) => {
-                updateLocal({ autostartEnabled: actual })
-              })
+              setDesktopFeedback(null)
+              void setDesktopAutostart(next)
+                .then((actual) => updateLocal({ autostartEnabled: actual }))
+                .catch((error: unknown) => setDesktopFeedback(String(error)))
             }}
           />
         </div>
@@ -104,8 +112,7 @@ export function DesktopSettings() {
               value={local.closeBehavior}
               onValueChange={(val) => {
                 const mode = val as 'tray' | 'quit'
-                updateLocal({ closeBehavior: mode })
-                void setDesktopCloseToTray(mode === 'tray')
+                applySetting(setDesktopCloseToTray(mode === 'tray'), { closeBehavior: mode })
               }}
             >
               <SelectTrigger className="h-8 text-xs">
@@ -135,8 +142,7 @@ export function DesktopSettings() {
           <ToggleSwitch
             checked={local.startMinimizedToTray}
             onChange={(next) => {
-              updateLocal({ startMinimizedToTray: next })
-              void setDesktopStartMinimized(next)
+              applySetting(setDesktopStartMinimized(next), { startMinimizedToTray: next })
             }}
           />
         </div>
@@ -170,10 +176,6 @@ export function DesktopSettings() {
           </button>
         </div>
 
-        {desktopFeedback && (
-          <p className="text-xs text-primary">{desktopFeedback}</p>
-        )}
-
         <div className="flex items-center justify-between gap-4 border-t border-border/60 pt-3">
           <div>
             <p className="text-xs font-medium text-foreground">
@@ -186,11 +188,14 @@ export function DesktopSettings() {
           <ToggleSwitch
             checked={local.alwaysOnTop}
             onChange={(next) => {
-              updateLocal({ alwaysOnTop: next })
-              void setDesktopAlwaysOnTop(next)
+              applySetting(setDesktopAlwaysOnTop(next), { alwaysOnTop: next })
             }}
           />
         </div>
+
+        {desktopFeedback && (
+          <p role="status" className="text-xs text-primary">{desktopFeedback}</p>
+        )}
       </div>
     </div>
   )
