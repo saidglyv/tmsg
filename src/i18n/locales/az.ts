@@ -372,7 +372,7 @@ export const az: Translations = {
       notifications: 'Bildirişlər',
       shortcuts: 'Qısayollar',
       desktop: 'Sistem və Masaüstü',
-      data: 'Məlumatlar və Hesab',
+      data: 'Məlumatlar',
       about: 'Tətbiq haqqında',
     },
     general: {

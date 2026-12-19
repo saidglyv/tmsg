@@ -109,6 +109,7 @@ export type SettingsTabId =
   | 'notifications'
   | 'shortcuts'
   | 'desktop'
+  | 'account'
   | 'data'
   | 'about'
 

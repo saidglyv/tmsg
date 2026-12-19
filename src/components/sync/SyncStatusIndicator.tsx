@@ -150,7 +150,7 @@ export function SyncStatusIndicator({ onOpenAuth }: SyncStatusIndicatorProps) {
             <DropdownMenuItem
               onClick={() => {
                 onOpenAuth?.()
-                openSettings('data')
+                openSettings('account')
               }}
             >
               <Settings className="h-3.5 w-3.5" />

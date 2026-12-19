@@ -372,7 +372,7 @@ export const de: Translations = {
       notifications: 'Benachrichtigungen',
       shortcuts: 'Tastenkürzel',
       desktop: 'Desktop & System',
-      data: 'Daten & Konto',
+      data: 'Daten',
       about: 'Über tmsg',
     },
     general: {

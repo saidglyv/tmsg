@@ -372,7 +372,7 @@ export const ru: Translations = {
       notifications: 'Уведомления',
       shortcuts: 'Горячие клавиши',
       desktop: 'Система и Десктоп',
-      data: 'Данные и профиль',
+      data: 'Данные',
       about: 'О приложении',
     },
     general: {

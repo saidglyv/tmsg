@@ -101,8 +101,9 @@ export const useFocusStore = create<FocusStoreState>()(
         const max = mode === 'focus' ? 120 : 60
         const minutes = Math.max(1, Math.min(max, Math.round(rawMinutes)))
         const state = get()
+        if (state.durations[mode] === minutes) return
         const nextDurations = { ...state.durations, [mode]: minutes }
-        const shouldUpdateRemaining = state.mode === mode && !state.isRunning
+        const shouldUpdateRemaining = state.mode === mode && !state.isRunning && !state.sessionStartedAt
         set({
           durations: nextDurations,
           ...(shouldUpdateRemaining
@@ -128,7 +129,11 @@ export const useFocusStore = create<FocusStoreState>()(
           short_break: Math.max(1, Math.min(60, Math.round(shortBreak))),
           long_break: Math.max(1, Math.min(60, Math.round(longBreak))),
         }
-        const shouldUpdateRemaining = !state.isRunning
+        if (state.durations.focus === nextDurations.focus &&
+            state.durations.short_break === nextDurations.short_break &&
+            state.durations.long_break === nextDurations.long_break) return
+        const shouldUpdateRemaining = !state.isRunning && !state.sessionStartedAt &&
+          state.durations[state.mode] !== nextDurations[state.mode]
         set({
           durations: nextDurations,
           ...(shouldUpdateRemaining

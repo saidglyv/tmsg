@@ -372,7 +372,7 @@ export const es: Translations = {
       notifications: 'Notificaciones',
       shortcuts: 'Atajos de teclado',
       desktop: 'Escritorio y Sistema',
-      data: 'Datos, Sinc. y Cuenta',
+      data: 'Datos',
       about: 'Acerca de',
     },
     general: {

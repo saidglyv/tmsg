@@ -372,7 +372,7 @@ export const tr: Translations = {
       notifications: 'Bildirimler',
       shortcuts: 'Kısayollar',
       desktop: 'Masaüstü ve Sistem',
-      data: 'Veri, Senkr. ve Hesap',
+      data: 'Veriler',
       about: 'Hakkında',
     },
     general: {

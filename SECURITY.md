@@ -21,7 +21,7 @@ All user tables defined in [`supabase/schema.sql`](supabase/schema.sql) — `pro
 ### 3. Local Cache & Offline Storage
 - To work offline without latency, `tmsg` caches tasks, projects, habits, focus sessions, and the pending mutation queue locally inside the OS WebView's IndexedDB (`tmsg-db`) with a `localStorage` fallback.
 - On shared machines, treat your OS user profile as the trust boundary:
-  - Signing out from **Settings -> Data, Sync & Account** clears the active Supabase session token, resets the active workspace and cloud preferences, and retains pending edits on this device for the same account. The app asks for confirmation when edits are pending. Clearing the update cache leaves those edits intact.
+  - Signing out from **Settings -> Account** clears the active Supabase session token, resets the active workspace and cloud preferences, and retains pending edits on this device for the same account. The app asks for confirmation when edits are pending. Clearing the update cache leaves those edits intact.
   - **Reset settings to factory defaults** restores interface and system preferences to defaults.
   - **Wipe all local workspace data** permanently clears local IndexedDB (`tmsg-db`), `localStorage`, and `sessionStorage` caches on the device.
 - Running in **Local-only mode** disables all remote network synchronization and keeps data strictly inside local device storage.
