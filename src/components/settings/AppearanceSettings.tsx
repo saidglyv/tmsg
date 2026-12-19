@@ -269,7 +269,7 @@ export function AppearanceSettings() {
                 </span>
                 <ToggleSwitch
                   label={mod.label}
-                checked={enabled}
+                  checked={enabled}
                   onChange={(v) => handleToggleModule(mod.id, v)}
                 />
               </div>

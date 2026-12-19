@@ -527,6 +527,7 @@ export const en: Translations = {
       connectAccountBtn: 'Sign in / Connect Supabase account',
       backupsTitle: 'Backups & Data Portability',
       backupsDesc: 'Export your workspace or restore from a JSON backup file',
+      exportError: 'Give each task and subtask a title before exporting.',
       exportJson: 'Export JSON backup',
       exportMd: 'Export Markdown (.md)',
       exportCsv: 'Export CSV (.csv)',

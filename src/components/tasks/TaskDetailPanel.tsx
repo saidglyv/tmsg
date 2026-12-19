@@ -1,3 +1,4 @@
+import { requestTaskDeletion } from '@/lib/task-deletion'
 import { useSyncStore } from '@/stores/useSyncStore'
 import { useUiStore } from '@/stores/useUiStore'
 import { useTaskStore } from '@/stores/useTaskStore'
@@ -24,14 +25,6 @@ import {
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { EmptyState } from '@/components/ui/empty-state'
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import {
   Select,
@@ -115,7 +108,6 @@ export function TaskDetailPanel({ task, onClose, className }: TaskDetailPanelPro
   const allTasks = useTaskStore((s) => s.tasks)
   const updateTask = useTaskStore((s) => s.updateTask)
   const setTaskStatus = useTaskStore((s) => s.setTaskStatus)
-  const deleteTask = useTaskStore((s) => s.deleteTask)
   const toggleTaskComplete = useTaskStore((s) => s.toggleTaskComplete)
   const addSubtask = useTaskStore((s) => s.addSubtask)
   const toggleSubtask = useTaskStore((s) => s.toggleSubtask)
@@ -128,14 +120,12 @@ export function TaskDetailPanel({ task, onClose, className }: TaskDetailPanelPro
   const setLinkedTaskId = useFocusStore((s) => s.setLinkedTaskId)
   const startTimer = useFocusStore((s) => s.startTimer)
 
-  const confirmBeforeDelete = useSettingsStore((s) => s.cloud.confirmBeforeDelete)
   const pomodoroEnabled = useSettingsStore((s) => s.cloud.enabledModules.pomodoro)
   const timeFormat = useSettingsStore((s) => s.cloud.timeFormat)
 
   const [mdMode, setMdMode] = useState<'edit' | 'preview'>('preview')
   const [newSubtask, setNewSubtask] = useState('')
   const [newTag, setNewTag] = useState('')
-  const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false)
 
   const recurrenceOptions = useMemo(() => getRecurrenceOptions(t), [t])
 
@@ -195,12 +185,8 @@ export function TaskDetailPanel({ task, onClose, className }: TaskDetailPanelPro
   }
 
   const handleRequestDelete = () => {
-    if (confirmBeforeDelete) {
-      setConfirmDeleteOpen(true)
-    } else {
-      deleteTask(task.id)
-      onClose?.()
-    }
+    flush()
+    requestTaskDeletion(task.id, onClose)
   }
 
   const handleStartFocus = () => {
@@ -782,34 +768,6 @@ export function TaskDetailPanel({ task, onClose, className }: TaskDetailPanelPro
         </div>
       )}
 
-      <Dialog open={confirmDeleteOpen} onOpenChange={setConfirmDeleteOpen}>
-        <DialogContent className="sm:max-w-sm">
-          <DialogHeader>
-            <DialogTitle>{t.tasks.confirmDeleteTaskTitle}</DialogTitle>
-            <DialogDescription>{t.tasks.confirmDeleteTaskDesc}</DialogDescription>
-          </DialogHeader>
-          <DialogFooter>
-            <Button
-              type="button"
-              variant="ghost"
-              onClick={() => setConfirmDeleteOpen(false)}
-            >
-              {t.common.cancel}
-            </Button>
-            <Button
-              type="button"
-              variant="destructive"
-              onClick={() => {
-                setConfirmDeleteOpen(false)
-                deleteTask(task.id)
-                onClose?.()
-              }}
-            >
-              {t.common.delete}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
     </aside>
   )
 }

@@ -1,3 +1,7 @@
+import {
+  normalizeHabitIcon, normalizePomodoroMode, normalizePriority, normalizeProjectIcon,
+  normalizeRecurrence, normalizeStatus,
+} from '@/lib/domain-validators'
 import type {
   DbFocusSessionRow,
   DbHabitLogRow,
@@ -6,90 +10,10 @@ import type {
   DbTaskRow,
   FocusSession,
   Habit,
-  HabitIconName,
-  PomodoroMode,
-  Priority,
   Project,
-  ProjectIconName,
-  Recurrence,
   Subtask,
   Task,
-  TaskStatus,
 } from '@/types'
-
-const VALID_PROJECT_ICONS: ReadonlySet<string> = new Set<ProjectIconName>([
-  'folder',
-  'briefcase',
-  'home',
-  'star',
-  'heart',
-  'book',
-  'code',
-  'dumbbell',
-  'shopping-cart',
-  'plane',
-  'music',
-  'sparkles',
-])
-
-const VALID_HABIT_ICONS: ReadonlySet<string> = new Set<HabitIconName>([
-  'flame',
-  'droplets',
-  'book-open',
-  'dumbbell',
-  'brain',
-  'moon',
-  'coffee',
-  'footprints',
-  'apple',
-  'code',
-  'music',
-  'heart',
-])
-
-const VALID_RECURRENCES: ReadonlySet<string> = new Set([
-  'daily',
-  'weekdays',
-  'weekly',
-  'monthly',
-  'yearly',
-])
-
-const VALID_POMODORO_MODES: ReadonlySet<string> = new Set<PomodoroMode>([
-  'focus',
-  'short_break',
-  'long_break',
-])
-
-function normalizeProjectIcon(value: string): ProjectIconName {
-  return VALID_PROJECT_ICONS.has(value) ? (value as ProjectIconName) : 'folder'
-}
-
-function normalizeHabitIcon(value: string): HabitIconName {
-  return VALID_HABIT_ICONS.has(value) ? (value as HabitIconName) : 'flame'
-}
-
-function normalizePriority(value: number): Priority {
-  if (value === 1 || value === 2 || value === 3) return value
-  return 0
-}
-
-function normalizeStatus(value: string | undefined, isCompleted: boolean): TaskStatus {
-  if (isCompleted) return 'done'
-  if (value === 'in_progress') return 'in_progress'
-  return 'todo'
-}
-
-function normalizeRecurrence(value: string | null): Recurrence {
-  if (value && VALID_RECURRENCES.has(value)) {
-    return value as Recurrence
-  }
-  return null
-}
-
-function normalizePomodoroMode(value: string): PomodoroMode {
-  return VALID_POMODORO_MODES.has(value) ? (value as PomodoroMode) : 'focus'
-}
 
 function normalizeSubtasks(raw: unknown): Subtask[] {
   if (!Array.isArray(raw)) return []
@@ -105,7 +29,7 @@ function normalizeSubtasks(raw: unknown): Subtask[] {
       result.push({
         id: rec.id as string,
         title: rec.title as string,
-        is_completed: Boolean(rec.is_completed),
+        is_completed: rec.is_completed === true || rec.is_completed === 1,
       })
     }
   }
@@ -232,7 +156,7 @@ export function dbRowToProject(row: DbProjectRow): Project {
 }
 
 export function dbRowToTask(row: DbTaskRow): Task {
-  const isCompleted = Boolean(row.is_completed)
+  const isCompleted = row.is_completed === true
   return {
     id: row.id,
     project_id: row.project_id,

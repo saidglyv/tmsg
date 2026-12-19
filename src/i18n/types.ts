@@ -525,6 +525,7 @@ export interface Translations {
       connectAccountBtn: string
       backupsTitle: string
       backupsDesc: string
+      exportError: string
       exportJson: string
       exportMd: string
       exportCsv: string

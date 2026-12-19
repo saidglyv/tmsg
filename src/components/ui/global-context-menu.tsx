@@ -1,3 +1,4 @@
+import { requestTaskDeletion } from '@/lib/task-deletion'
 import { useUiStore } from '@/stores/useUiStore'
 import { useTaskStore } from '@/stores/useTaskStore'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
@@ -32,7 +33,6 @@ export function GlobalContextMenu() {
   const toggleTaskComplete = useTaskStore((s) => s.toggleTaskComplete)
   const updateTask = useTaskStore((s) => s.updateTask)
   const duplicateTask = useTaskStore((s) => s.duplicateTask)
-  const deleteTask = useTaskStore((s) => s.deleteTask)
   const toggleTaskSelection = useUiStore((s) => s.toggleTaskSelection)
   const updateProject = useTaskStore((s) => s.updateProject)
   const setActiveSection = useUiStore((s) => s.setActiveSection)
@@ -306,7 +306,7 @@ export function GlobalContextMenu() {
       <button
         type="button"
         role="menuitem"
-        onClick={() => runAndClose(() => deleteTask(task.id))}
+        onClick={() => runAndClose(() => requestTaskDeletion(task.id))}
         className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-destructive transition-colors hover:bg-destructive/10"
       >
         <Trash2 className="h-3.5 w-3.5" />

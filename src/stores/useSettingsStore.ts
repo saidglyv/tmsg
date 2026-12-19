@@ -1,3 +1,4 @@
+import { isNonEmptyString, isPlainRecord, isTimestamp } from '@/lib/domain-validators'
 import { create } from 'zustand'
 import { detectSystemLanguage, isSupportedLanguage } from '@/i18n'
 import type {
@@ -96,31 +97,101 @@ interface CachedCloudBundle extends CloudSettings {
   _updatedAt?: string
 }
 
+function choice<T extends string | number>(value: unknown, choices: readonly T[], fallback: T): T {
+  return choices.find((candidate) => candidate === value) ?? fallback
+}
+
+function bool(value: unknown, fallback: boolean) {
+  return typeof value === 'boolean' ? value : fallback
+}
+
+function minutes(value: unknown, max: number, fallback: number) {
+  return typeof value === 'number' && Number.isInteger(value) && value >= 1 && value <= max
+    ? value : fallback
+}
+
+function clock(value: unknown, fallback: string) {
+  return typeof value === 'string' && /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(value) ? value : fallback
+}
+
 export function sanitizeCloudSettings(
-  partial: Partial<CloudSettings> | null | undefined,
-  fallback?: CloudSettings
+  partial: unknown,
+  base = createDefaultCloudSettings()
 ): CloudSettings {
-  const base = fallback ?? createDefaultCloudSettings()
-  if (!partial || typeof partial !== 'object') return base
+  if (!isPlainRecord(partial)) return base
 
-  const accent =
-    typeof partial.accentColor === 'string' && /^#[0-9a-fA-F]{6}$/.test(partial.accentColor)
-      ? partial.accentColor.toLowerCase()
-      : base.accentColor
-
+  const enabledModules = { ...base.enabledModules }
+  if (isPlainRecord(partial.enabledModules)) {
+    for (const key of Object.keys(DEFAULT_ENABLED_MODULES) as ToggleableModule[]) {
+      enabledModules[key] = bool(partial.enabledModules[key], enabledModules[key])
+    }
+  }
+  const shortcuts = { ...base.shortcuts }
+  if (isPlainRecord(partial.shortcuts)) {
+    for (const key of Object.keys(DEFAULT_SHORTCUTS) as ShortcutActionId[]) {
+      const value = partial.shortcuts[key]
+      if (isNonEmptyString(value) && value.length <= 80) shortcuts[key] = value.trim()
+    }
+  }
+  const project = partial.defaultProjectId
+  const accent = partial.accentColor
+  const volume = partial.timerSoundVolume
   return {
-    ...base,
-    ...partial,
     language: isSupportedLanguage(partial.language) ? partial.language : base.language,
-    accentColor: accent,
-    enabledModules: {
-      ...DEFAULT_ENABLED_MODULES,
-      ...(partial.enabledModules ?? {}),
-    },
-    shortcuts: {
-      ...DEFAULT_SHORTCUTS,
-      ...(partial.shortcuts ?? {}),
-    },
+    timeFormat: choice(partial.timeFormat, ['12h', '24h'], base.timeFormat),
+    dateFormat: choice(partial.dateFormat, ['DD.MM.YYYY', 'MM/DD/YYYY', 'YYYY-MM-DD'], base.dateFormat),
+    weekStart: choice(partial.weekStart, ['monday', 'sunday'], base.weekStart),
+    startupView: choice(partial.startupView, ['today', 'inbox', 'calendar', 'kanban', 'habits'], base.startupView),
+    defaultProjectId: project === null ? null : isNonEmptyString(project) ? project.trim() : base.defaultProjectId,
+    defaultPriority: choice(partial.defaultPriority, [0, 1, 2, 3], base.defaultPriority),
+    defaultDueDate: choice(partial.defaultDueDate, ['none', 'today'], base.defaultDueDate),
+    enableNlp: bool(partial.enableNlp, base.enableNlp),
+    confirmBeforeDelete: bool(partial.confirmBeforeDelete, base.confirmBeforeDelete),
+
+    themeMode: choice(partial.themeMode, ['system', 'light', 'dark', 'amoled'], base.themeMode),
+    accentColor: typeof accent === 'string' && /^#[0-9a-f]{6}$/i.test(accent) ? accent.toLowerCase() : base.accentColor,
+    density: choice(partial.density, ['compact', 'default', 'comfortable'], base.density),
+    fontScale: choice(partial.fontScale, ['sm', 'md', 'lg'], base.fontScale),
+    fontFamily: choice(partial.fontFamily, ['system', 'sans', 'mono'], base.fontFamily),
+    borderRadius: choice(partial.borderRadius, ['sharp', 'default', 'soft'], base.borderRadius),
+    reduceMotion: bool(partial.reduceMotion, base.reduceMotion),
+    enabledModules,
+
+    focusDuration: minutes(partial.focusDuration, 120, base.focusDuration),
+    shortBreakDuration: minutes(partial.shortBreakDuration, 60, base.shortBreakDuration),
+    longBreakDuration: minutes(partial.longBreakDuration, 60, base.longBreakDuration),
+    sessionsBeforeLongBreak: minutes(partial.sessionsBeforeLongBreak, 12, base.sessionsBeforeLongBreak),
+    autoStartBreaks: bool(partial.autoStartBreaks, base.autoStartBreaks),
+    autoStartPomodoros: bool(partial.autoStartPomodoros, base.autoStartPomodoros),
+    timerSoundEnabled: bool(partial.timerSoundEnabled, base.timerSoundEnabled),
+    timerSoundVolume: typeof volume === 'number' && volume >= 0 && volume <= 1 ? volume : base.timerSoundVolume,
+    defaultAmbientNoise: choice(partial.defaultAmbientNoise, ['off', 'white', 'brown', 'rain', 'cafe'], base.defaultAmbientNoise),
+    completedTasksDisplay: choice(partial.completedTasksDisplay, ['bottom', 'hide'], base.completedTasksDisplay),
+    showSidebarCounts: bool(partial.showSidebarCounts, base.showSidebarCounts),
+    autoRolloverOverdue: bool(partial.autoRolloverOverdue, base.autoRolloverOverdue),
+
+    notificationsEnabled: bool(partial.notificationsEnabled, base.notificationsEnabled),
+    defaultReminderOffsetMin: choice(partial.defaultReminderOffsetMin, [0, 5, 15, 30], base.defaultReminderOffsetMin),
+    morningDigestEnabled: bool(partial.morningDigestEnabled, base.morningDigestEnabled),
+    morningDigestTime: clock(partial.morningDigestTime, base.morningDigestTime),
+    quietHoursEnabled: bool(partial.quietHoursEnabled, base.quietHoursEnabled),
+    quietHoursStart: clock(partial.quietHoursStart, base.quietHoursStart),
+    quietHoursEnd: clock(partial.quietHoursEnd, base.quietHoursEnd),
+    shortcuts,
+    vimModeEnabled: bool(partial.vimModeEnabled, base.vimModeEnabled),
+    displayName: typeof partial.displayName === 'string' ? partial.displayName : base.displayName,
+  }
+}
+
+function sanitizeLocalSettings(value: unknown, base = DEFAULT_LOCAL_SYSTEM_SETTINGS): LocalSystemSettings {
+  if (!isPlainRecord(value)) return base
+  return {
+    autostartEnabled: bool(value.autostartEnabled, base.autostartEnabled),
+    closeBehavior: choice(value.closeBehavior, ['tray', 'quit'], base.closeBehavior),
+    startMinimizedToTray: bool(value.startMinimizedToTray, base.startMinimizedToTray),
+    alwaysOnTop: bool(value.alwaysOnTop, base.alwaysOnTop),
+    globalQuickAddShortcut: isNonEmptyString(value.globalQuickAddShortcut)
+      ? value.globalQuickAddShortcut : base.globalQuickAddShortcut,
   }
 }
 
@@ -133,8 +204,7 @@ function readCachedCloudSettings(): { settings: CloudSettings; updatedAt: string
     const raw = window.localStorage.getItem(SETTINGS_CACHE_KEY)
     if (!raw) return { settings: defaults, updatedAt: null }
     const parsed = JSON.parse(raw) as Partial<CachedCloudBundle>
-    const updatedAt = typeof parsed._updatedAt === 'string' ? parsed._updatedAt : null
-    delete parsed._updatedAt
+    const updatedAt = isTimestamp(parsed._updatedAt) ? parsed._updatedAt : null
     return {
       settings: sanitizeCloudSettings(parsed, defaults),
       updatedAt,
@@ -162,11 +232,7 @@ function readLocalSystemSettings(): LocalSystemSettings {
   try {
     const raw = window.localStorage.getItem(LOCAL_SYSTEM_SETTINGS_KEY)
     if (!raw) return { ...DEFAULT_LOCAL_SYSTEM_SETTINGS }
-    const parsed = JSON.parse(raw) as Partial<LocalSystemSettings>
-    return {
-      ...DEFAULT_LOCAL_SYSTEM_SETTINGS,
-      ...parsed,
-    }
+    return sanitizeLocalSettings(JSON.parse(raw))
   } catch {
     return { ...DEFAULT_LOCAL_SYSTEM_SETTINGS }
   }
@@ -223,7 +289,7 @@ export const useSettingsStore = create<SettingsStoreState>()((set, get) => ({
 
   updateCloudSettings: (patch) => {
     const now = new Date().toISOString()
-    const next = sanitizeCloudSettings({ ...get().cloud, ...patch }, get().cloud)
+    const next = sanitizeCloudSettings(patch, get().cloud)
     writeCachedCloudSettings(next, now)
     set({ cloud: next, cloudUpdatedAt: now })
     cloudChangeListener?.(next, now)
@@ -270,10 +336,7 @@ export const useSettingsStore = create<SettingsStoreState>()((set, get) => ({
   },
 
   updateLocalSettings: (patch) => {
-    const next: LocalSystemSettings = {
-      ...get().local,
-      ...patch,
-    }
+    const next = sanitizeLocalSettings(patch, get().local)
     writeLocalSystemSettings(next)
     set({ local: next })
   },

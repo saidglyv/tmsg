@@ -527,6 +527,7 @@ export const de: Translations = {
       connectAccountBtn: 'Anmelden / Supabase-Konto verbinden',
       backupsTitle: 'Backups & Datenportabilität',
       backupsDesc: 'Exportieren Sie Ihre Daten oder importieren Sie ein JSON-Backup',
+      exportError: 'Gib jeder Aufgabe und Teilaufgabe vor dem Export einen Titel.',
       exportJson: 'Vollständiges JSON-Backup',
       exportMd: 'Markdown (.md) exportieren',
       exportCsv: 'CSV (.csv) exportieren',

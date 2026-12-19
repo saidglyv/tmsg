@@ -1,3 +1,4 @@
+import { TaskDeletionDialog } from '@/components/tasks/TaskDeletionDialog'
 import { selectTaskView } from '@/lib/task-domain'
 import { useTodayISO } from '@/hooks/useTodayISO'
 import { useUiStore } from '@/stores/useUiStore'
@@ -151,11 +152,12 @@ export function App() {
 
   // Unobtrusive daily release check (no-ops offline or if checked within 24h)
   useEffect(() => {
+    if (!authInitialized || localOnlyMode || !user) return
     const timer = window.setTimeout(() => {
       void checkForUpdates({ manual: false })
     }, 2500)
     return () => window.clearTimeout(timer)
-  }, [checkForUpdates])
+  }, [authInitialized, localOnlyMode, user, checkForUpdates])
 
   const isTimerRunning = useFocusStore((s) => s.isRunning)
   const timerMode = useFocusStore((s) => s.mode)
@@ -601,6 +603,7 @@ export function App() {
         <GlobalSearchModal onRequestQuickAdd={focusQuickAddInput} />
         <SettingsModal key={user?.id ?? 'local'} />
         <GlobalContextMenu />
+        <TaskDeletionDialog />
         <UndoToast />
       </div>
     </MotionConfig>

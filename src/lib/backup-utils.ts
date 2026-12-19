@@ -1,75 +1,23 @@
+import { getDictionary } from '@/i18n'
+import {
+  isPlainRecord, isNonEmptyString, isTimestamp,
+  normalizeHabitIcon, normalizePomodoroMode, normalizePriority, normalizeProjectIcon,
+  normalizeRecurrence, normalizeStatus,
+} from '@/lib/domain-validators'
 import { getTodayISO, parseISODate, timeStringToMinutes } from '@/lib/date-utils'
 import { APP_VERSION } from '@/lib/update-checker'
 import { useFocusStore } from '@/stores/useFocusStore'
 import { useHabitsStore } from '@/stores/useHabitsStore'
-import { useSettingsStore } from '@/stores/useSettingsStore'
+import { sanitizeCloudSettings, useSettingsStore } from '@/stores/useSettingsStore'
 import { useTaskStore } from '@/stores/useTaskStore'
 import type {
   FocusSession,
   Habit,
-  HabitIconName,
-  PomodoroMode,
-  Priority,
   Project,
-  ProjectIconName,
-  Recurrence,
   Subtask,
   Task,
-  TaskStatus,
   TmsgBackupPayload,
 } from '@/types'
-
-const VALID_PROJECT_ICONS: ReadonlySet<string> = new Set<ProjectIconName>([
-  'folder',
-  'briefcase',
-  'home',
-  'star',
-  'heart',
-  'book',
-  'code',
-  'dumbbell',
-  'shopping-cart',
-  'plane',
-  'music',
-  'sparkles',
-])
-
-const VALID_HABIT_ICONS: ReadonlySet<string> = new Set<HabitIconName>([
-  'flame',
-  'droplets',
-  'book-open',
-  'dumbbell',
-  'brain',
-  'moon',
-  'coffee',
-  'footprints',
-  'apple',
-  'code',
-  'music',
-  'heart',
-])
-
-const VALID_RECURRENCES: ReadonlySet<string> = new Set([
-  'daily',
-  'weekdays',
-  'weekly',
-  'monthly',
-  'yearly',
-])
-
-const VALID_POMODORO_MODES: ReadonlySet<string> = new Set<PomodoroMode>([
-  'focus',
-  'short_break',
-  'long_break',
-])
-
-function isPlainRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-}
-
-function isNonEmptyString(value: unknown): value is string {
-  return typeof value === 'string' && value.trim().length > 0
-}
 
 function triggerFileDownload(filename: string, content: string, mimeType: string): void {
   const blob = new Blob([content], { type: mimeType })
@@ -98,6 +46,11 @@ export function buildBackupPayload(
   const focusState = source ?? useFocusStore.getState()
   const settings = source ? source.settings : useSettingsStore.getState().cloud
 
+  if (taskState.tasks.some((task) => !isNonEmptyString(task.title) ||
+      task.subtasks.some((sub) => !isNonEmptyString(sub.title)))) {
+    throw new Error('Every task and subtask must have a title')
+  }
+
   return {
     app: 'tmsg',
     version: APP_VERSION,
@@ -106,12 +59,18 @@ export function buildBackupPayload(
     tasks: taskState.tasks,
     habits: habitsState.habits,
     focus_sessions: focusState.focus_sessions,
-    settings,
+    settings: settings ? sanitizeCloudSettings(settings) : undefined,
   }
 }
 
 export function exportFullJsonBackup(): void {
-  const payload = buildBackupPayload()
+  let payload: TmsgBackupPayload
+  try {
+    payload = buildBackupPayload()
+  } catch {
+    window.alert(getDictionary(useSettingsStore.getState().cloud.language).settings.dataTab.exportError)
+    return
+  }
   const filename = `tmsg-backup-${getTodayISO()}.json`
   triggerFileDownload(filename, JSON.stringify(payload, null, 2), 'application/json;charset=utf-8')
 }
@@ -272,10 +231,7 @@ function validateAndNormalizeProject(raw: unknown, index: number, nowIso: string
   if (!isPlainRecord(raw)) return null
   if (!isNonEmptyString(raw.id) || !isNonEmptyString(raw.name)) return null
 
-  const icon: ProjectIconName =
-    typeof raw.icon === 'string' && VALID_PROJECT_ICONS.has(raw.icon)
-      ? (raw.icon as ProjectIconName)
-      : 'folder'
+  const icon = normalizeProjectIcon(raw.icon)
 
   const color =
     typeof raw.color === 'string' && /^#[0-9a-fA-F]{6}$/.test(raw.color)
@@ -283,8 +239,8 @@ function validateAndNormalizeProject(raw: unknown, index: number, nowIso: string
       : '#5e7bff'
 
   const order = typeof raw.order === 'number' && Number.isFinite(raw.order) ? raw.order : index
-  const created_at = isNonEmptyString(raw.created_at) ? raw.created_at : nowIso
-  const updated_at = isNonEmptyString(raw.updated_at) ? raw.updated_at : created_at
+  const created_at = isTimestamp(raw.created_at) ? raw.created_at : nowIso
+  const updated_at = isTimestamp(raw.updated_at) ? raw.updated_at : created_at
 
   return {
     id: raw.id.trim(),
@@ -301,15 +257,9 @@ function validateAndNormalizeTask(raw: unknown, index: number, nowIso: string): 
   if (!isPlainRecord(raw)) return null
   if (!isNonEmptyString(raw.id) || !isNonEmptyString(raw.title)) return null
 
-  const is_completed = Boolean(raw.is_completed)
-  const status: TaskStatus = is_completed
-    ? 'done'
-    : raw.status === 'in_progress'
-      ? 'in_progress'
-      : 'todo'
-
-  const priority: Priority =
-    raw.priority === 1 || raw.priority === 2 || raw.priority === 3 ? raw.priority : 0
+  const is_completed = raw.is_completed === true
+  const status = normalizeStatus(raw.status, is_completed)
+  const priority = normalizePriority(raw.priority)
 
   const due_date =
     typeof raw.due_date === 'string' && parseISODate(raw.due_date) ? raw.due_date : null
@@ -320,34 +270,34 @@ function validateAndNormalizeTask(raw: unknown, index: number, nowIso: string): 
 
   const duration_min =
     typeof raw.duration_min === 'number' && Number.isFinite(raw.duration_min) && raw.duration_min > 0
-      ? Math.round(raw.duration_min)
+      ? Math.max(1, Math.round(raw.duration_min))
       : null
 
-  const recurrence: Recurrence =
-    typeof raw.recurrence === 'string' && VALID_RECURRENCES.has(raw.recurrence)
-      ? (raw.recurrence as Recurrence)
-      : null
+  const recurrence = normalizeRecurrence(raw.recurrence)
 
   const tags: string[] = Array.isArray(raw.tags)
     ? raw.tags.filter((item): item is string => isNonEmptyString(item)).map((t) => t.trim())
     : []
 
   const subtasks: Subtask[] = []
+  const seen = new Set<string>()
   if (Array.isArray(raw.subtasks)) {
     for (const item of raw.subtasks) {
       if (!isPlainRecord(item) || !isNonEmptyString(item.id) || !isNonEmptyString(item.title)) {
         return null
       }
+      if (seen.has(item.id.trim())) continue
+      seen.add(item.id.trim())
       subtasks.push({
         id: item.id.trim(),
         title: item.title.trim(),
-        is_completed: Boolean(item.is_completed),
+        is_completed: item.is_completed === true,
       })
     }
   }
 
-  const created_at = isNonEmptyString(raw.created_at) ? raw.created_at : nowIso
-  const updated_at = isNonEmptyString(raw.updated_at) ? raw.updated_at : created_at
+  const created_at = isTimestamp(raw.created_at) ? raw.created_at : nowIso
+  const updated_at = isTimestamp(raw.updated_at) ? raw.updated_at : created_at
 
   return {
     id: raw.id.trim(),
@@ -362,7 +312,7 @@ function validateAndNormalizeTask(raw: unknown, index: number, nowIso: string): 
     tags,
     is_completed,
     completed_at: is_completed
-      ? isNonEmptyString(raw.completed_at)
+      ? isTimestamp(raw.completed_at)
         ? raw.completed_at
         : updated_at
       : null,
@@ -387,10 +337,7 @@ function validateAndNormalizeHabit(raw: unknown, index: number, nowIso: string):
   if (!isNonEmptyString(raw.id) || !isNonEmptyString(raw.name)) return null
   if (raw.logs !== undefined && !isPlainRecord(raw.logs)) return null
 
-  const icon: HabitIconName =
-    typeof raw.icon === 'string' && VALID_HABIT_ICONS.has(raw.icon)
-      ? (raw.icon as HabitIconName)
-      : 'flame'
+  const icon = normalizeHabitIcon(raw.icon)
 
   const color =
     typeof raw.color === 'string' && /^#[0-9a-fA-F]{6}$/.test(raw.color)
@@ -411,8 +358,8 @@ function validateAndNormalizeHabit(raw: unknown, index: number, nowIso: string):
     }
   }
 
-  const created_at = isNonEmptyString(raw.created_at) ? raw.created_at : nowIso
-  const updated_at = isNonEmptyString(raw.updated_at) ? raw.updated_at : created_at
+  const created_at = isTimestamp(raw.created_at) ? raw.created_at : nowIso
+  const updated_at = isTimestamp(raw.updated_at) ? raw.updated_at : created_at
 
   return {
     id: raw.id.trim(),
@@ -432,8 +379,9 @@ function validateAndNormalizeSession(raw: unknown): FocusSession | null {
   if (!isPlainRecord(raw)) return null
   if (
     !isNonEmptyString(raw.id) ||
-    !isNonEmptyString(raw.started_at) ||
-    !isNonEmptyString(raw.completed_at) ||
+    !isTimestamp(raw.started_at) ||
+    !isTimestamp(raw.completed_at) ||
+    Date.parse(raw.completed_at) < Date.parse(raw.started_at) ||
     typeof raw.date !== 'string' ||
     !parseISODate(raw.date) ||
     typeof raw.duration_min !== 'number' ||
@@ -443,22 +391,38 @@ function validateAndNormalizeSession(raw: unknown): FocusSession | null {
     return null
   }
 
-  const mode: PomodoroMode =
-    typeof raw.mode === 'string' && VALID_POMODORO_MODES.has(raw.mode)
-      ? (raw.mode as PomodoroMode)
-      : 'focus'
+  const mode = normalizePomodoroMode(raw.mode)
 
   return {
     id: raw.id.trim(),
     task_id: isNonEmptyString(raw.task_id) ? raw.task_id.trim() : null,
     task_title: isNonEmptyString(raw.task_title) ? raw.task_title.trim() : null,
     mode,
-    duration_min: Math.round(raw.duration_min),
+    duration_min: Math.max(1, Math.round(raw.duration_min)),
     started_at: raw.started_at,
     completed_at: raw.completed_at,
     date: raw.date,
-    updated_at: isNonEmptyString(raw.updated_at) ? raw.updated_at : raw.completed_at,
+    updated_at: isTimestamp(raw.updated_at) ? raw.updated_at : raw.completed_at,
   }
+}
+
+// Validate every row before touching any store. A duplicate may occur in
+// a merged backup. Prefer the latest edit, breaking ties by file order.
+function normalizeRows<T extends { id: string; updated_at?: string }>(
+  rows: unknown[],
+  normalize: (raw: unknown, index: number, now: string) => T | null,
+  now: string
+): T[] | null {
+  const byId = new Map<string, T>()
+  for (const [index, raw] of rows.entries()) {
+    const row = normalize(raw, index, now)
+    if (!row) return null
+    const existing = byId.get(row.id)
+    if (existing?.updated_at && row.updated_at &&
+        Date.parse(existing.updated_at) > Date.parse(row.updated_at)) continue
+    byId.set(row.id, row)
+  }
+  return [...byId.values()]
 }
 
 export function importFromJsonBackupText(
@@ -483,36 +447,31 @@ export function importFromJsonBackupText(
 
     const nowIso = new Date().toISOString()
 
-    const projects: Project[] = []
-    for (let i = 0; i < parsed.projects.length; i += 1) {
-      const normalized = validateAndNormalizeProject(parsed.projects[i], i, nowIso)
-      if (!normalized) return { ok: false }
-      projects.push(normalized)
-    }
+    const projects = normalizeRows(parsed.projects, validateAndNormalizeProject, nowIso)
+    const tasks = normalizeRows(parsed.tasks, validateAndNormalizeTask, nowIso)
+    const habits = normalizeRows(parsed.habits ?? [], validateAndNormalizeHabit, nowIso)
+    const sessions = normalizeRows(parsed.focus_sessions ?? [], validateAndNormalizeSession, nowIso)
+    if (!projects || !tasks || !habits || !sessions) return { ok: false }
+    if (parsed.settings !== undefined && !isPlainRecord(parsed.settings)) return { ok: false }
 
-    const tasks: Task[] = []
-    for (let i = 0; i < parsed.tasks.length; i += 1) {
-      const normalized = validateAndNormalizeTask(parsed.tasks[i], i, nowIso)
-      if (!normalized) return { ok: false }
-      tasks.push(normalized)
+    const current = useTaskStore.getState()
+    const projectIds = new Set(projects.map((p) => p.id))
+    const taskIds = new Set(tasks.map((t) => t.id))
+    if (mode === 'merge') {
+      current.projects.forEach((p) => projectIds.add(p.id))
+      current.tasks.forEach((t) => taskIds.add(t.id))
     }
-
-    const habits: Habit[] = []
-    if (Array.isArray(parsed.habits)) {
-      for (let i = 0; i < parsed.habits.length; i += 1) {
-        const normalized = validateAndNormalizeHabit(parsed.habits[i], i, nowIso)
-        if (!normalized) return { ok: false }
-        habits.push(normalized)
-      }
+    for (const task of tasks) {
+      if (task.project_id && !projectIds.has(task.project_id)) task.project_id = null
     }
-
-    const sessions: FocusSession[] = []
-    if (Array.isArray(parsed.focus_sessions)) {
-      for (const item of parsed.focus_sessions) {
-        const normalized = validateAndNormalizeSession(item)
-        if (!normalized) return { ok: false }
-        sessions.push(normalized)
-      }
+    for (const session of sessions) {
+      if (session.task_id && !taskIds.has(session.task_id)) session.task_id = null
+    }
+    const settings = parsed.settings
+      ? sanitizeCloudSettings(parsed.settings, useSettingsStore.getState().cloud)
+      : null
+    if (settings?.defaultProjectId && !projectIds.has(settings.defaultProjectId)) {
+      settings.defaultProjectId = null
     }
 
     useTaskStore.getState().importProjectsAndTasks(projects, tasks, mode)
@@ -525,9 +484,7 @@ export function importFromJsonBackupText(
       useFocusStore.getState().importFocusSessions(sessions, mode)
     }
 
-    if (isPlainRecord(parsed.settings)) {
-      useSettingsStore.getState().updateCloudSettings(parsed.settings)
-    }
+    if (settings) useSettingsStore.getState().updateCloudSettings(settings)
 
     return { ok: true }
   } catch {

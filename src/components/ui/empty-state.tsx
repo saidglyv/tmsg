@@ -310,7 +310,7 @@ export function EmptyState({
       <div className="mb-3">
         <EmptyIllustration variant={variant} />
       </div>
-      <p className="text-[13.5px] font-medium tracking-tight text-foreground/90">
+      <p className="text-sm font-medium tracking-tight text-foreground/90">
         {title}
       </p>
       {description && (

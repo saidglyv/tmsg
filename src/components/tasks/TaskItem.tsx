@@ -1,3 +1,4 @@
+import { requestTaskDeletion } from '@/lib/task-deletion'
 import { useRef, useState } from 'react'
 import { useSortable } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
@@ -62,7 +63,6 @@ export function TaskItem({
   const { t, language } = useTranslation()
   const reduceMotion = useShouldReduceMotion()
   const updateTask = useTaskStore((s) => s.updateTask)
-  const deleteTask = useTaskStore((s) => s.deleteTask)
   const openTaskMenu = useContextMenuStore((s) => s.openTaskMenu)
 
   const {
@@ -178,7 +178,7 @@ export function TaskItem({
       if (finalX >= SWIPE_ACTION_THRESHOLD) {
         onToggleComplete()
       } else if (finalX <= -SWIPE_DELETE_THRESHOLD) {
-        deleteTask(task.id)
+        requestTaskDeletion(task.id)
       } else if (finalX <= -SWIPE_ACTION_THRESHOLD) {
         updateTask(task.id, { due_date: addDaysISO(1) })
       }
@@ -383,7 +383,7 @@ export function TaskItem({
           <div className="flex items-start justify-between gap-2">
             <p
               className={cn(
-                'text-[13.5px] leading-snug break-words transition-colors',
+                'text-sm leading-snug break-words transition-colors',
                 task.is_completed
                   ? 'text-muted-foreground line-through'
                   : 'font-medium text-foreground'
@@ -405,7 +405,7 @@ export function TaskItem({
           </div>
 
           {hasMeta && (
-            <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[11.5px] text-muted-foreground">
+            <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-muted-foreground">
               {task.status === 'in_progress' && !task.is_completed && (
                 <span className="inline-flex items-center gap-1 rounded bg-amber-500/15 px-1.5 py-0.2 text-[10px] font-semibold text-amber-600 dark:text-amber-400">
                   <span className="h-1.5 w-1.5 rounded-full bg-amber-500" />
@@ -441,7 +441,7 @@ export function TaskItem({
               )}
 
               {task.focused_minutes > 0 && (
-                <span className="inline-flex items-center gap-0.5 rounded bg-primary/12 px-1.5 py-0.2 text-[10.5px] font-medium text-primary">
+                <span className="inline-flex items-center gap-0.5 rounded bg-primary/12 px-1.5 py-0.2 text-xs font-medium text-primary">
                   <Timer className="h-3 w-3" />
                   {formatDuration(task.focused_minutes, language)}
                 </span>
@@ -467,13 +467,13 @@ export function TaskItem({
               {task.tags.slice(0, 3).map((tag) => (
                 <span
                   key={tag}
-                  className="rounded bg-secondary/90 px-1.5 py-0.2 text-[10.5px] text-secondary-foreground/85"
+                  className="rounded bg-secondary/90 px-1.5 py-0.2 text-xs text-secondary-foreground/85"
                 >
                   #{tag}
                 </span>
               ))}
               {task.tags.length > 3 && (
-                <span className="text-[10.5px] text-muted-foreground">
+                <span className="text-xs text-muted-foreground">
                   +{task.tags.length - 3}
                 </span>
               )}

@@ -527,6 +527,7 @@ export const tr: Translations = {
       connectAccountBtn: 'Giriş yap / Supabase hesabı bağla',
       backupsTitle: 'Yedekleme ve Veri Taşınabilirliği',
       backupsDesc: 'Verilerinizi dışa aktarın veya JSON yedeğinden geri yükleyin',
+      exportError: 'Dışa aktarmadan önce her görev ve alt göreve bir başlık verin.',
       exportJson: 'Tam JSON yedeği indir',
       exportMd: 'Markdown (.md) dışa aktar',
       exportCsv: 'CSV (.csv) dışa aktar',

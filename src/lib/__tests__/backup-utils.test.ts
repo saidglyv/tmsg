@@ -173,4 +173,83 @@ describe('backup-utils', () => {
     expect(csv).toContain("f-3,'- Review sprint notes,")
     expect(csv).toContain("f-4,'@ops check alerts,")
   })
+  it('rejects blank task titles at the write and export boundaries', () => {
+    useTaskStore.setState({ tasks: [SAMPLE_TASKS[0]] })
+    useTaskStore.getState().updateTask(SAMPLE_TASKS[0].id, { title: '   ' })
+    expect(useTaskStore.getState().tasks[0].title).toBe(SAMPLE_TASKS[0].title)
+    expect(() => useTaskStore.getState().addTask({ title: '\t ' })).toThrow()
+    useTaskStore.setState({ tasks: [{ ...SAMPLE_TASKS[0], title: '  ' }] })
+    expect(() => buildBackupPayload()).toThrow(/title/i)
+  })
+
+  it('round-trips all entities and keeps a valid session link', () => {
+    const habit = {
+      id: 'daily', name: 'Read', icon: 'book-open', color: '#123456', daily_goal: 1,
+      unit: 'pages', order: 1, logs: { '2026-05-11': 1 },
+      created_at: '2026-05-10T12:00:00Z', updated_at: '2026-05-11T12:00:00Z',
+    }
+    const session = {
+      id: 'focus', task_id: SAMPLE_TASKS[0].id, task_title: SAMPLE_TASKS[0].title, mode: 'focus',
+      duration_min: 25, started_at: '2026-05-12T10:00:00Z', completed_at: '2026-05-12T10:25:00Z',
+      updated_at: '2026-05-12T10:25:00Z', date: '2026-05-12',
+    }
+    const data = {
+      projects: [SAMPLE_PROJECT], tasks: SAMPLE_TASKS, habits: [habit], focus_sessions: [session],
+      settings: { ...createDefaultCloudSettings('tr'), defaultProjectId: SAMPLE_PROJECT.id, defaultPriority: 3 },
+    }
+    expect(importFromJsonBackupText(JSON.stringify(data), 'replace').ok).toBe(true)
+    expect(buildBackupPayload()).toMatchObject(data)
+  })
+
+  it('deduplicates IDs and validates dates, flags, module names and settings', () => {
+    const sub = { id: 'sub', title: 'Read', is_completed: 'false' }
+    const task = {
+      ...SAMPLE_TASKS[0], project_id: 'missing', is_completed: 'false', subtasks: [sub, sub],
+      due_date: '2026-02-29', due_time: '24:60', updated_at: '2026-02-30T12:00:00Z',
+    }
+    const data = {
+      projects: [SAMPLE_PROJECT, SAMPLE_PROJECT],
+      tasks: [task, { ...task, title: 'Stale', updated_at: '2026-01-01T12:00:00Z' }],
+      settings: {
+        language: 'xx', defaultPriority: 9, defaultProjectId: 'missing', themeMode: 'foo',
+        focusDuration: -2, autoStartBreaks: 'false', quietHoursStart: '99:99', secret: 'untrusted',
+        shortcuts: { newTask: 4, debug: 'secret' }, enabledModules: { matrix: false, unknown: true },
+      },
+    }
+    expect(importFromJsonBackupText(JSON.stringify(data), 'replace')).toEqual({ ok: true })
+    const output = buildBackupPayload()
+    expect(output.projects).toHaveLength(1)
+    expect(output.tasks).toHaveLength(1)
+    expect(output.tasks[0]).toMatchObject({
+      title: task.title, project_id: null, is_completed: false, due_date: null, due_time: null,
+      updated_at: task.created_at, subtasks: [{ ...sub, is_completed: false }],
+    })
+    expect(output.settings).toMatchObject({
+      language: 'en', defaultPriority: 0, defaultProjectId: null, themeMode: 'dark',
+      autoStartBreaks: false, focusDuration: 25, quietHoursStart: '23:00',
+      shortcuts: { newTask: 'N' }, enabledModules: { matrix: false },
+    })
+    expect(output.settings).not.toHaveProperty('secret')
+    expect(output.settings?.shortcuts).not.toHaveProperty('debug')
+    expect(output.settings?.enabledModules).not.toHaveProperty('unknown')
+  })
+
+  it('keeps references to existing projects only when merging', () => {
+    useTaskStore.setState({ projects: [SAMPLE_PROJECT] })
+    const file = JSON.stringify({ projects: [], tasks: [SAMPLE_TASKS[0]] })
+    expect(importFromJsonBackupText(file, 'merge').ok).toBe(true)
+    expect(useTaskStore.getState().tasks[0].project_id).toBe(SAMPLE_PROJECT.id)
+    expect(importFromJsonBackupText(file, 'replace').ok).toBe(true)
+    expect(useTaskStore.getState().tasks[0].project_id).toBeNull()
+  })
+
+  it('rejects broken session dates before replacing existing tasks', () => {
+    useTaskStore.setState({ tasks: SAMPLE_TASKS })
+    const file = JSON.stringify({ tasks: [], projects: [], focus_sessions: [{
+      id: 'session', duration_min: 25, date: '2026-05-01',
+      started_at: 'impossible', completed_at: '2026-05-01T11:00:00Z',
+    }] })
+    expect(importFromJsonBackupText(file, 'replace').ok).toBe(false)
+    expect(useTaskStore.getState().tasks).toEqual(SAMPLE_TASKS)
+  })
 })

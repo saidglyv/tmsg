@@ -71,7 +71,7 @@ function DraggableUnscheduledCard({
           </button>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2 text-[10.5px] text-muted-foreground">
+        <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
           <span className="inline-flex items-center gap-1">
             <Clock className="h-3 w-3" />
             {formatDuration(task.duration_min ?? 30, language)}

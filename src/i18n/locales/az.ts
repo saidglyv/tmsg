@@ -527,6 +527,7 @@ export const az: Translations = {
       connectAccountBtn: 'Daxil ol / Supabase hesabını qoş',
       backupsTitle: 'Ehtiyat nüsxələr və Daşınma',
       backupsDesc: 'Məlumatları ixrac edin və ya JSON ehtiyat nüsxəsindən bərpa edin',
+      exportError: 'İxracdan əvvəl hər tapşırığa və alt tapşırığa ad verin.',
       exportJson: 'Tam JSON ehtiyat nüsxəsi',
       exportMd: 'Markdown (.md) ixracı',
       exportCsv: 'CSV (.csv) ixracı',

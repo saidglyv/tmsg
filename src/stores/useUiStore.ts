@@ -2,6 +2,7 @@ import { create } from 'zustand'
 import type { ActiveView, AppSection, TaskLayoutMode } from '@/types'
 
 interface UiState {
+  pendingDeletion: { count: number; confirm: () => void } | null
   activeView: ActiveView
   taskLayoutMode: TaskLayoutMode
   selectedTaskId: string | null
@@ -34,6 +35,7 @@ interface UiState {
 }
 
 export const useUiStore = create<UiState>()((set, _get, store) => ({
+  pendingDeletion: null,
   activeView: { type: 'smart', id: 'today' },
   taskLayoutMode: 'list',
   selectedTaskId: null,

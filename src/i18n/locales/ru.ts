@@ -527,6 +527,7 @@ export const ru: Translations = {
       connectAccountBtn: 'Войти / Подключить аккаунт Supabase',
       backupsTitle: 'Бэкапы и переносимость данных',
       backupsDesc: 'Экспортируйте все данные или восстановите их из JSON-бэкапа',
+      exportError: 'Перед экспортом заполните названия задач и подзадач.',
       exportJson: 'Полный экспорт в JSON',
       exportMd: 'Экспорт задач в Markdown (.md)',
       exportCsv: 'Экспорт задач в CSV (.csv)',

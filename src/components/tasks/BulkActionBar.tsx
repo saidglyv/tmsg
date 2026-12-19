@@ -1,3 +1,4 @@
+import { requestTaskDeletion } from '@/lib/task-deletion'
 import { useUiStore } from '@/stores/useUiStore'
 import { useTaskStore } from '@/stores/useTaskStore'
 import { AnimatePresence, motion } from 'framer-motion'
@@ -37,7 +38,6 @@ export function BulkActionBar({ visibleTaskIds }: BulkActionBarProps) {
   const clearTaskSelection = useUiStore((s) => s.clearTaskSelection)
   const bulkCompleteTasks = useTaskStore((s) => s.bulkCompleteTasks)
   const bulkUpdateTasks = useTaskStore((s) => s.bulkUpdateTasks)
-  const bulkDeleteTasks = useTaskStore((s) => s.bulkDeleteTasks)
 
   const count = selectedIds.length
   const allVisibleSelected =
@@ -177,7 +177,7 @@ export function BulkActionBar({ visibleTaskIds }: BulkActionBarProps) {
 
             <button
               type="button"
-              onClick={() => bulkDeleteTasks(selectedIds)}
+              onClick={() => requestTaskDeletion(selectedIds)}
               title={t.bulk.deleteSelected}
               className="inline-flex min-h-[34px] items-center gap-1 rounded-lg bg-destructive/12 px-2.5 py-1 font-medium text-destructive transition-colors hover:bg-destructive/20"
             >

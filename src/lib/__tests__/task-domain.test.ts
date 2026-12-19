@@ -1,6 +1,8 @@
 import 'fake-indexeddb/auto'
 import { beforeEach, expect, it, vi } from 'vitest'
 import { idbStorage } from '@/lib/idb-storage'
+import { useSettingsStore } from '@/stores/useSettingsStore'
+import { requestTaskDeletion } from '@/lib/task-deletion'
 import { selectTaskView } from '@/lib/task-domain'
 import { createInitialData } from '@/stores/seed-tasks'
 import { useTaskStore } from '@/stores/useTaskStore'
@@ -69,4 +71,23 @@ it('orders Completed chronologically and uses the same date boundaries for count
   const completed = selectTaskView(tasks, { type: 'smart', id: 'completed' }, '2026-12-19')
   expect(completed.visibleTasks).toEqual(completed.completedTasks)
   expect(completed.visibleTasks.map((task) => task.id)).toEqual(['latest', 'older'])
+})
+
+it.each([true, false])('applies confirmBeforeDelete=%s to individual and bulk actions', (enabled) => {
+  useSettingsStore.getState().updateCloudSettings({ confirmBeforeDelete: enabled })
+  const second = { ...initial, id: 'two' }
+  for (const target of ['test', ['test', 'two']]) {
+    useTaskStore.setState({ tasks: [initial, second] })
+    requestTaskDeletion(target)
+    const pending = useUiStore.getState().pendingDeletion
+    if (enabled) {
+      expect(useTaskStore.getState().tasks).toHaveLength(2)
+      expect(pending?.count).toBe(Array.isArray(target) ? 2 : 1)
+      pending?.confirm()
+      useUiStore.setState({ pendingDeletion: null })
+    } else {
+      expect(pending).toBeNull()
+    }
+    expect(useTaskStore.getState().tasks).toHaveLength(Array.isArray(target) ? 0 : 1)
+  }
 })
