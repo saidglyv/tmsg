@@ -29,7 +29,7 @@ function patchManifest() {
     if (!xml.includes(perm)) {
       xml = xml.replace(
         /<application\b/,
-        `    <uses-permission android:name="${perm}" />\n    <application`
+        `<uses-permission android:name="${perm}" />\n    <application`
       )
       changed = true
       console.log(`[configure-android] Added permission: ${perm}`)
@@ -37,54 +37,71 @@ function patchManifest() {
   }
 
   if (changed) {
-    fs.writeFileSync(manifestPath, xml, 'utf8')
+    writeResource(manifestPath, xml)
   } else {
     console.log('[configure-android] AndroidManifest.xml permissions already configured.')
   }
 }
 
-function patchStylesForCutout() {
-  const valuesDir = path.join(resDir, 'values')
-  const valuesV28Dir = path.join(resDir, 'values-v28')
-  const stylesPath = path.join(valuesDir, 'styles.xml')
+// Tauri 2 generates values/themes.xml and values-night/themes.xml. Android
+// resolves styles by name, so a second definition in styles.xml would conflict.
+function findTheme(folder, name) {
+  for (const file of ['themes.xml', 'styles.xml']) {
+    const target = path.join(resDir, folder, file)
+    if (!fs.existsSync(target)) continue
+    const xml = fs.readFileSync(target, 'utf8')
+    const styles = xml.match(/<style\b[^>]*?(?:\/>|>[\s\S]*?<\/style>)/g) ?? []
+    const style = styles.find((value) => value.match(/\bname="([^"]+)"/)?.[1] === name)
+    if (style) return { target, xml, style }
+  }
+}
 
-  if (!fs.existsSync(stylesPath)) {
-    console.log('[configure-android] styles.xml not found, skipping cutout style patch.')
-    return
+function writeResource(target, xml) {
+  fs.mkdirSync(path.dirname(target), { recursive: true })
+  fs.writeFileSync(target, xml, 'utf8')
+  console.log(`[configure-android] Wrote ${path.relative(rootDir, target)}`)
+}
+
+function addStyle(folder, style) {
+  const target = path.join(resDir, folder, 'styles.xml')
+  const xml = fs.existsSync(target)
+    ? fs.readFileSync(target, 'utf8')
+    : '<?xml version="1.0" encoding="utf-8"?>\n<resources>\n</resources>\n'
+  if (!xml.includes('</resources>')) throw new Error(`Invalid Android resources: ${target}`)
+  writeResource(target, xml.replace('</resources>', `    ${style}\n</resources>`))
+}
+
+function patchStylesForCutout() {
+  const manifest = fs.readFileSync(manifestPath, 'utf8')
+  const name = manifest.match(/<application\b[^>]*\bandroid:theme="@style\/([\w.]+)"/)?.[1]
+  if (!name) throw new Error(`Missing application theme in ${manifestPath}`)
+
+  if (!findTheme('values', name)) {
+    addStyle('values', `<style name="${name}" parent="Theme.Material3.DayNight.NoActionBar" />`)
   }
 
-  fs.mkdirSync(valuesV28Dir, { recursive: true })
-  const v28StylesPath = path.join(valuesV28Dir, 'styles.xml')
-  const v28Content = `<?xml version="1.0" encoding="utf-8"?>
-<resources>
-    <style name="Theme.tmsg" parent="Theme.MaterialComponents.DayNight.NoActionBar">
-        <item name="android:windowLayoutInDisplayCutoutMode">shortEdges</item>
-        <item name="android:statusBarColor">@android:color/transparent</item>
-        <item name="android:navigationBarColor">@android:color/transparent</item>
-    </style>
-</resources>
-`
-
-  const baseStyles = fs.readFileSync(stylesPath, 'utf8')
-  const themeMatch = baseStyles.match(/<style\s+name="([^"]+)"\s+parent="([^"]+)"/)
-  if (themeMatch) {
-    const [, themeName, parentName] = themeMatch
-    const tailored = `<?xml version="1.0" encoding="utf-8"?>
-<resources>
-    <style name="${themeName}" parent="${parentName}">
-        <item name="android:windowLayoutInDisplayCutoutMode">shortEdges</item>
-        <item name="android:statusBarColor">@android:color/transparent</item>
-        <item name="android:navigationBarColor">@android:color/transparent</item>
-    </style>
-</resources>
-`
-    fs.writeFileSync(v28StylesPath, tailored, 'utf8')
-    console.log(
-      `[configure-android] Configured display cutout & edge-to-edge theme (${themeName}) in values-v28/styles.xml`
-    )
-  } else {
-    fs.writeFileSync(v28StylesPath, v28Content, 'utf8')
-    console.log('[configure-android] Wrote fallback values-v28/styles.xml')
+  for (const folder of ['values', 'values-night']) {
+    const base = findTheme(folder, name)
+    if (!base) continue
+    console.log(`[configure-android] Using ${name} from ${path.relative(rootDir, base.target)}`)
+    const existing = findTheme(`${folder}-v28`, name)
+    let style = (existing ?? base).style.replace(/\s*\/>$/, '>\n    </style>')
+    for (const [key, value] of Object.entries({
+      windowLayoutInDisplayCutoutMode: 'shortEdges',
+      statusBarColor: '@android:color/transparent',
+      navigationBarColor: '@android:color/transparent',
+    })) {
+      const item = `<item name="android:${key}">${value}</item>`
+      const current = new RegExp(`<item name="android:${key}">[^<]*</item>`)
+      style = current.test(style)
+        ? style.replace(current, item)
+        : style.replace(/\s*<\/style>$/, `\n        ${item}\n    </style>`)
+    }
+    if (existing) {
+      writeResource(existing.target, existing.xml.replace(existing.style, style))
+    } else {
+      addStyle(`${folder}-v28`, style)
+    }
   }
 }
 
@@ -103,7 +120,9 @@ function copyAndroidIcons() {
     const dstFolder = path.join(resDir, entry.name)
     fs.mkdirSync(dstFolder, { recursive: true })
     for (const file of fs.readdirSync(srcFolder)) {
-      fs.copyFileSync(path.join(srcFolder, file), path.join(dstFolder, file))
+      const target = path.join(dstFolder, file)
+      fs.copyFileSync(path.join(srcFolder, file), target)
+      console.log(`[configure-android] Copied ${path.relative(rootDir, target)}`)
       copied += 1
     }
   }

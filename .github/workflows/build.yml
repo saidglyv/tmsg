@@ -196,8 +196,11 @@ jobs:
 
           "${BUILD_TOOLS_DIR}/zipalign" -f -p 4 "${RAW_APK}" "${ALIGNED_APK}"
 
+          trap 'rm -f /tmp/release.keystore /tmp/ci-adhoc.keystore' EXIT
           if [ -n "${ANDROID_KEYSTORE_BASE64:-}" ] && [ -n "${ANDROID_KEY_ALIAS:-}" ] && [ -n "${ANDROID_STORE_PASSWORD:-}" ]; then
-            trap 'rm -f /tmp/release.keystore /tmp/ci-adhoc.keystore' EXIT
+            if [[ "$GITHUB_REF" == refs/tags/v* && -z "${ANDROID_KEY_PASSWORD:-}" ]]; then
+              echo "::warning::ANDROID_KEY_PASSWORD is unset. Using the store password for the release key."
+            fi
             echo "${ANDROID_KEYSTORE_BASE64}" | base64 --decode > /tmp/release.keystore
             export KEY_PASS="${ANDROID_KEY_PASSWORD:-${ANDROID_STORE_PASSWORD}}"
             "${BUILD_TOOLS_DIR}/apksigner" sign \
@@ -207,9 +210,10 @@ jobs:
               --key-pass "env:KEY_PASS" \
               --out "${SIGNED_APK}" \
               "${ALIGNED_APK}"
-            rm -f /tmp/release.keystore
           else
-            trap 'rm -f /tmp/release.keystore /tmp/ci-adhoc.keystore' EXIT
+            if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+              echo "::warning::Android signing secrets are incomplete. This release uses a temporary key. Users cannot update an APK signed with another key. See docs/android-signing.md."
+            fi
             export ADHOC_PASS="android"
             keytool -genkeypair -v \
               -keystore /tmp/ci-adhoc.keystore \
@@ -224,7 +228,6 @@ jobs:
               --key-pass "env:ADHOC_PASS" \
               --out "${SIGNED_APK}" \
               "${ALIGNED_APK}"
-            rm -f /tmp/ci-adhoc.keystore
           fi
 
           rm -f "${ALIGNED_APK}"
