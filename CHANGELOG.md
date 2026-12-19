@@ -5,6 +5,21 @@ All notable changes to `tmsg` are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.1.0] - 2026-12-19
+
+### Added
+- Added a [Supabase migration](supabase/migrations/20261219_v1_0_0_to_v1_0_1.sql) that isolates records by account and rejects stale writes. Apply it to existing databases before upgrading all clients together.
+
+### Changed
+- The Eisenhower matrix now uses priority for importance and due dates for urgency. Overdue tasks and those due through the day after tomorrow count as urgent.
+- Quick Add now interprets dates, projects and priorities consistently across desktop, mobile and Kanban. Translations load on demand.
+
+### Fixed
+- Kept pending offline edits with the correct account and prevented duplicate recurring tasks when devices reconnect.
+- Fixed backup validation and made task deletion respect the confirmation setting, including bulk deletes.
+- Preserved paused focus sessions when changing settings and kept the previous desktop shortcut working if a new binding fails.
+- Fixed Android theme generation for both light and dark mode.
+
 ## [1.0.1] - 2026-12-18
 
 ### Security
