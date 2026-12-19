@@ -140,13 +140,13 @@ function editTasks(ids: string[], patch: UpdateTaskInput, bulk = false) {
   })
 }
 
-const seed = createInitialData()
-
 export const useTaskStore = create<TaskStoreState>()(
   persist(
     (set, get) => ({
-      projects: seed.projects,
-      tasks: seed.tasks,
+      // A fresh workspace gets only the lists chosen during setup. Examples
+      // are still available via loadSampleTasks; persisted data wins on merge.
+      projects: [],
+      tasks: [],
       hasHydrated: false,
 
       addTask: (input) => {

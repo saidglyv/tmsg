@@ -16,6 +16,7 @@ import { MobileQuickAddSheet } from '@/components/layout/MobileQuickAddSheet'
 import { Sidebar } from '@/components/layout/Sidebar'
 import { UpdateBanner } from '@/components/layout/UpdateBanner'
 import { EisenhowerView } from '@/components/matrix/EisenhowerView'
+import { Onboarding } from '@/components/onboarding/Onboarding'
 import { MiniTimerIndicator } from '@/components/pomodoro/MiniTimerIndicator'
 import { PomodoroView } from '@/components/pomodoro/PomodoroView'
 import { GlobalSearchModal } from '@/components/search/GlobalSearchModal'
@@ -30,6 +31,7 @@ import { useTranslation } from '@/i18n/useTranslation'
 import { getPomodoroModeLabels } from '@/lib/constants'
 import { formatTimerClock } from '@/lib/date-utils'
 import { ensureNotificationPermission } from '@/lib/notifications'
+import { goBackInOnboarding, initializeOnboarding } from '@/lib/onboarding'
 import { matchesShortcut } from '@/lib/shortcuts'
 import { bootstrapSync } from '@/lib/sync-bootstrap'
 import { startTaskReminderScheduler } from '@/lib/task-reminders'
@@ -88,6 +90,8 @@ export function App() {
   const hasHydrated = useTaskStore((s) => s.hasHydrated)
 
   const cloudSettings = useSettingsStore((s) => s.cloud)
+  const onboardingCompleted = useSettingsStore((s) => s.local.onboardingCompleted)
+  const onboardingStep = useSettingsStore((s) => s.onboardingStep)
   const isSettingsOpen = useSettingsStore((s) => s.isSettingsOpen)
   const openSettings = useSettingsStore((s) => s.openSettings)
   const setSettingsOpen = useSettingsStore((s) => s.setSettingsOpen)
@@ -116,6 +120,7 @@ export function App() {
   useEffect(() => {
     if (!authInitialized || !hasHydrated || startupAppliedRef.current) return
     startupAppliedRef.current = true
+    initializeOnboarding()
     const { startupView, enabledModules, autoRolloverOverdue } =
       useSettingsStore.getState().cloud
 
@@ -197,7 +202,9 @@ export function App() {
     }
   }, [isMobile, selectTask])
 
-  const isAuthScreenVisible = !authInitialized || showAuthModal || (!user && !localOnlyMode)
+  const step = onboardingStep === 'email' && user ? 'modules' : onboardingStep
+  const initializing = !authInitialized || !hasHydrated || (!onboardingCompleted && !step)
+  const workspaceHidden = initializing || !!step || showAuthModal || (!user && !localOnlyMode)
 
   const focusQuickAddInput = useCallback(() => {
     setSearchOpen(false)
@@ -231,17 +238,17 @@ export function App() {
   ])
 
   useEffect(() => {
-    if (isAuthScreenVisible) return
+    if (workspaceHidden) return
     return subscribeDesktopQuickAdd(focusQuickAddInput)
-  }, [isAuthScreenVisible, focusQuickAddInput])
+  }, [workspaceHidden, focusQuickAddInput])
 
   useEffect(() => {
-    if (isAuthScreenVisible) return
+    if (workspaceHidden) return
     if (isTauriRuntime()) {
       void ensureNotificationPermission()
     }
     return startTaskReminderScheduler(() => useTaskStore.getState().tasks)
-  }, [isAuthScreenVisible, user?.id])
+  }, [workspaceHidden, user?.id])
 
   const selectedTask = useMemo(
     () => tasks.find((item) => item.id === selectedTaskId) ?? null,
@@ -249,8 +256,9 @@ export function App() {
   )
 
   // Android Hardware / Gesture Back button interception via History API
-  const hasBackLayer =
-    !isAuthScreenVisible &&
+  const hasBackLayer = step
+    ? step !== 'welcome' || !!onboardingCompleted
+    : !workspaceHidden &&
     (contextMenuTarget !== null ||
       isSearchOpen ||
       isMobileQuickAddOpen ||
@@ -263,6 +271,7 @@ export function App() {
       (isMobile && activeSection !== 'tasks'))
 
   useBackNavigation(hasBackLayer, () => {
+    if (step) return goBackInOnboarding(step)
     if (contextMenuTarget !== null) {
       closeContextMenu()
       return true
@@ -313,7 +322,7 @@ export function App() {
   )
 
   useEffect(() => {
-    if (isAuthScreenVisible || isSettingsOpen) return
+    if (workspaceHidden || isSettingsOpen) return
 
     const handleKeyDown = (e: KeyboardEvent) => {
       const sc = cloudSettings.shortcuts
@@ -446,7 +455,7 @@ export function App() {
     window.addEventListener('keydown', handleKeyDown)
     return () => window.removeEventListener('keydown', handleKeyDown)
   }, [
-    isAuthScreenVisible,
+    workspaceHidden,
     isSettingsOpen,
     isSearchOpen,
     selectedTaskIds.length,
@@ -470,8 +479,12 @@ export function App() {
     toggleTaskComplete,
   ])
 
-  if (!authInitialized) {
+  if (initializing) {
     return <AppSplashScreen label={t.common.loading} />
+  }
+
+  if (step) {
+    return <Onboarding key={user?.id ?? 'local'} step={step} />
   }
 
   if (showAuthModal) {

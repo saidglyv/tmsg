@@ -37,9 +37,10 @@ type AuthTab = 'signin' | 'signup'
 
 interface AuthScreenProps {
   onCancel?: () => void
+  onContinueLocal?: () => void
 }
 
-export function AuthScreen({ onCancel }: AuthScreenProps) {
+export function AuthScreen({ onCancel, onContinueLocal }: AuthScreenProps) {
   const { t, language, setLanguage } = useTranslation()
   const isConfigured = useSyncStore((s) => s.isConfigured)
   const setLocalOnlyMode = useSyncStore((s) => s.setLocalOnlyMode)
@@ -95,12 +96,13 @@ export function AuthScreen({ onCancel }: AuthScreenProps) {
   }
 
   const handleContinueLocally = () => {
+    if (onContinueLocal) return onContinueLocal()
     setLocalOnlyMode(true)
     onCancel?.()
   }
 
   return (
-    <div className="safe-area-x relative flex min-h-dvh w-full flex-col items-center justify-center bg-background px-4 pt-[max(2rem,env(safe-area-inset-top))] pb-[max(2rem,env(safe-area-inset-bottom))] text-foreground">
+    <div className="relative flex min-h-dvh w-full flex-col items-center justify-center bg-background pt-[calc(4.5rem+env(safe-area-inset-top))] pr-[max(1rem,env(safe-area-inset-right))] pb-[calc(2rem+env(safe-area-inset-bottom))] pl-[max(1rem,env(safe-area-inset-left))] text-foreground">
       <div
         aria-hidden="true"
         className="pointer-events-none absolute inset-0 overflow-hidden"
@@ -109,7 +111,7 @@ export function AuthScreen({ onCancel }: AuthScreenProps) {
       </div>
 
       {/* Top Controls: Back + Language + Theme */}
-      <div className="absolute left-4 right-4 top-[max(1rem,env(safe-area-inset-top))] flex items-center justify-between gap-2">
+      <div className="absolute top-[calc(.75rem+env(safe-area-inset-top))] right-[max(1rem,env(safe-area-inset-right))] left-[max(1rem,env(safe-area-inset-left))] flex items-center justify-between gap-2">
         <div>
           {onCancel && (
             <Button
@@ -120,7 +122,7 @@ export function AuthScreen({ onCancel }: AuthScreenProps) {
               className="gap-1.5 text-muted-foreground hover:text-foreground"
             >
               <ArrowLeft className="h-4 w-4" />
-              {t.auth.backToApp}
+              {onContinueLocal ? t.common.back : t.auth.backToApp}
             </Button>
           )}
         </div>

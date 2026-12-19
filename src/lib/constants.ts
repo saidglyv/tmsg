@@ -1,9 +1,12 @@
 import {
   Apple,
+  BarChart3,
   Book,
   BookOpen,
   Brain,
   Briefcase,
+  Calendar,
+  CheckSquare,
   CloudRain,
   Code,
   Coffee,
@@ -14,12 +17,14 @@ import {
   Footprints,
   Heart,
   Home,
+  LayoutGrid,
   Moon,
   Music,
   Plane,
   ShoppingCart,
   Sparkles,
   Star,
+  Timer,
   VolumeX,
   Waves,
   Wind,
@@ -28,12 +33,36 @@ import {
 import type { Translations } from '@/i18n/types'
 import type {
   AmbientNoiseType,
+  AppSection,
+  CloudSettings,
   HabitIconName,
   PomodoroMode,
   Priority,
   ProjectIconName,
   Recurrence,
 } from '@/types'
+
+export const MOBILE_MODULES = [
+  { id: 'tasks', icon: CheckSquare, overflow: false },
+  { id: 'calendar', icon: Calendar, overflow: false },
+  { id: 'pomodoro', icon: Timer, overflow: false },
+  { id: 'habits', icon: Flame, overflow: false },
+  { id: 'matrix', icon: LayoutGrid, overflow: true },
+  { id: 'analytics', icon: BarChart3, overflow: true },
+] as const satisfies ReadonlyArray<{ id: AppSection; icon: LucideIcon; overflow: boolean }>
+
+export function getMobileTabs(t: Translations, enabled: CloudSettings['enabledModules']) {
+  const tabs = MOBILE_MODULES
+    .filter(({ id }) => id === 'tasks' || enabled[id])
+    .map((tab) => ({
+      ...tab,
+      label: tab.id === 'matrix' ? t.matrix.title : t.nav[tab.id],
+    }))
+  return {
+    primaryTabs: tabs.filter((tab) => !tab.overflow),
+    overflowModules: tabs.filter((tab) => tab.overflow),
+  }
+}
 
 export const PROJECT_COLORS: ReadonlyArray<string> = [
   '#5e7bff',

@@ -62,6 +62,41 @@ export interface Translations {
     zenMode: string
     exitZen: string
   }
+  onboarding: {
+    replay: string
+    email: string
+    local: string
+    next: string
+    finish: string
+    slides: {
+      tasks: [string, string]
+      matrix: [string, string]
+      focus: [string, string]
+      sync: [string, string]
+    }
+    chooseModules: string
+    chooseLists: string
+    chooseAccent: string
+    lists: {
+      work: string
+      personal: string
+      shopping: string
+      learning: string
+      wishlist: string
+      fitness: string
+    }
+    examples: [string, string, string]
+    colors: {
+      Indigo: string
+      Violet: string
+      Sky: string
+      Teal: string
+      Emerald: string
+      Amber: string
+      Rose: string
+      Slate: string
+    }
+  }
   auth: {
     tagline: string
     signIn: string

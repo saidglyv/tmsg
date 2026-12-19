@@ -1,6 +1,6 @@
 import type { CloudSettings } from '@/types'
 
-export const ACCENT_PRESETS: ReadonlyArray<{ name: string; hex: string }> = [
+export const ACCENT_PRESETS = [
   { name: 'Indigo', hex: '#5e7bff' },
   { name: 'Violet', hex: '#8b5cf6' },
   { name: 'Sky', hex: '#0ea5e9' },
@@ -9,7 +9,7 @@ export const ACCENT_PRESETS: ReadonlyArray<{ name: string; hex: string }> = [
   { name: 'Amber', hex: '#f59e0b' },
   { name: 'Rose', hex: '#f43f5e' },
   { name: 'Slate', hex: '#64748b' },
-]
+] as const
 
 export function getContrastForeground(hex: string): string {
   const clean = hex.replace('#', '')

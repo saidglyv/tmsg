@@ -1,4 +1,4 @@
-import { Check } from 'lucide-react'
+import { Check, ChevronRight, RotateCcw } from 'lucide-react'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { SUPPORTED_LANGUAGES } from '@/i18n'
 import { useTranslation } from '@/i18n/useTranslation'
@@ -13,6 +13,7 @@ export function GeneralSettings() {
   const { t } = useTranslation()
   const cloud = useSettingsStore((s) => s.cloud)
   const updateCloud = useSettingsStore((s) => s.updateCloudSettings)
+  const setOnboardingStep = useSettingsStore((s) => s.setOnboardingStep)
   const projects = useTaskStore((s) => s.projects)
 
   return (
@@ -238,6 +239,16 @@ export function GeneralSettings() {
           />
         </div>
       </div>
+
+      <button
+        type="button"
+        onClick={() => setOnboardingStep('welcome')}
+        className="flex min-h-12 w-full items-center gap-3 rounded-xl border border-border bg-card/60 px-4 py-3 text-left text-sm font-medium transition-colors hover:bg-accent"
+      >
+        <RotateCcw className="size-4 shrink-0 text-primary" />
+        {t.onboarding.replay}
+        <ChevronRight className="ml-auto size-4 shrink-0 text-muted-foreground" />
+      </button>
     </div>
   )
 }

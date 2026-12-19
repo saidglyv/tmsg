@@ -180,7 +180,11 @@ export interface CloudSettings {
   displayName: string
 }
 
+export type OnboardingStep = 'welcome' | 'email' | 'modules' | 'lists' | 'accent'
+
 export interface LocalSystemSettings {
+  // Absent on pre-onboarding installs. False means setup was started but not finished.
+  onboardingCompleted?: boolean
   autostartEnabled: boolean
   closeBehavior: DesktopCloseBehavior
   startMinimizedToTray: boolean

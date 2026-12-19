@@ -1,17 +1,11 @@
 import { useUiStore } from '@/stores/useUiStore'
 import { useMemo } from 'react'
 import {
-  BarChart3,
-  Calendar,
-  CheckSquare,
-  Flame,
   FolderOpen,
-  LayoutGrid,
   MoreHorizontal,
   Plus,
   Search,
   Settings,
-  Timer,
 } from 'lucide-react'
 import {
   Sheet,
@@ -20,12 +14,12 @@ import {
   SheetTitle,
 } from '@/components/ui/sheet'
 import { useTranslation } from '@/i18n/useTranslation'
+import { getMobileTabs } from '@/lib/constants'
 import { triggerHaptic } from '@/lib/haptics'
 import { cn } from '@/lib/utils'
 import { useFocusStore } from '@/stores/useFocusStore'
 import { useSettingsStore } from '@/stores/useSettingsStore'
 import { useUndoStore } from '@/stores/useUndoStore'
-import type { AppSection } from '@/types'
 
 export function MobileBottomNav() {
   const { t } = useTranslation()
@@ -43,41 +37,9 @@ export function MobileBottomNav() {
   const enabledModules = useSettingsStore((s) => s.cloud.enabledModules)
   const openSettings = useSettingsStore((s) => s.openSettings)
 
-  const { primaryTabs, overflowModules } = useMemo(() => {
-    const primaryCandidates: Array<{
-      id: AppSection
-      label: string
-      icon: typeof CheckSquare
-    }> = [{ id: 'tasks', label: t.nav.tasks, icon: CheckSquare }]
-
-    if (enabledModules.calendar) {
-      primaryCandidates.push({ id: 'calendar', label: t.nav.calendar, icon: Calendar })
-    }
-    if (enabledModules.pomodoro) {
-      primaryCandidates.push({ id: 'pomodoro', label: t.nav.pomodoro, icon: Timer })
-    }
-    if (enabledModules.habits) {
-      primaryCandidates.push({ id: 'habits', label: t.nav.habits, icon: Flame })
-    }
-
-    const overflow: Array<{
-      id: AppSection
-      label: string
-      icon: typeof CheckSquare
-    }> = []
-
-    if (enabledModules.matrix) {
-      overflow.push({ id: 'matrix', label: t.matrix.title, icon: LayoutGrid })
-    }
-    if (enabledModules.analytics) {
-      overflow.push({ id: 'analytics', label: t.nav.analytics, icon: BarChart3 })
-    }
-
-    return {
-      primaryTabs: primaryCandidates.slice(0, 4),
-      overflowModules: overflow,
-    }
-  }, [enabledModules, t])
+  const { primaryTabs, overflowModules } = useMemo(
+    () => getMobileTabs(t, enabledModules), [enabledModules, t]
+  )
 
   const isOverflowActive = useMemo(
     () => overflowModules.some((m) => m.id === activeSection),

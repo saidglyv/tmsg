@@ -1,5 +1,7 @@
 import 'fake-indexeddb/auto'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { getDictionary } from '@/i18n'
+import { finishOnboarding, initializeOnboarding } from '@/lib/onboarding'
 import {
   clearAllIdbStores, finishQueueAttempt, getAllSyncQueueItems, getSyncQueueCount,
   migrateLegacyQueue, putSyncQueueItem,
@@ -129,6 +131,30 @@ afterEach(() => {
   useUndoStore.getState().dismissUndo()
   vi.restoreAllMocks()
   vi.unstubAllGlobals()
+})
+
+it('keeps first-run setup open across email login and syncs only the chosen projects and preferences', async () => {
+  client.auth.getSession.mockResolvedValue({ data: { session: null } })
+  useSyncStore.setState({ localOnlyMode: false })
+  cleanup = bootstrapSync()
+  await waitFor(() => expect(useSyncStore.getState().authInitialized).toBe(true))
+  initializeOnboarding()
+  expect(useSettingsStore.getState().onboardingStep).toBe('welcome')
+  useSettingsStore.getState().setOnboardingStep('email')
+  changeAccount('A')
+  await ready()
+  const { cloud, local } = useSettingsStore.getState()
+  expect(local.onboardingCompleted).toBe(false)
+  const settings = { enabledModules: { ...cloud.enabledModules, habits: false }, accentColor: '#14b8a6' }
+  finishOnboarding(settings, ['work'], getDictionary('en'))
+  await syncEngine.flushQueue()
+  expect(send.mock.calls).toHaveLength(2)
+  expect(send).toHaveBeenCalledWith('projects', expect.objectContaining({ user_id: 'A', name: 'Work' }))
+  expect(send).toHaveBeenCalledWith('user_settings', expect.objectContaining({
+    user_id: 'A', settings: { ...cloud, ...settings },
+  }))
+  expect(useSettingsStore.getState().local.onboardingCompleted).toBe(true)
+  expect(useSyncStore.getState()).toMatchObject({ user: { id: 'A' }, localOnlyMode: false })
 })
 
 describe('session boundaries (A1)', () => {

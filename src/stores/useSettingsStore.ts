@@ -5,6 +5,7 @@ import type {
   AppLanguage,
   CloudSettings,
   LocalSystemSettings,
+  OnboardingStep,
   SettingsTabId,
   ShortcutActionId,
   ToggleableModule,
@@ -186,6 +187,8 @@ export function sanitizeCloudSettings(
 function sanitizeLocalSettings(value: unknown, base = DEFAULT_LOCAL_SYSTEM_SETTINGS): LocalSystemSettings {
   if (!isPlainRecord(value)) return base
   return {
+    onboardingCompleted: typeof value.onboardingCompleted === 'boolean'
+      ? value.onboardingCompleted : base.onboardingCompleted,
     autostartEnabled: bool(value.autostartEnabled, base.autostartEnabled),
     closeBehavior: choice(value.closeBehavior, ['tray', 'quit'], base.closeBehavior),
     startMinimizedToTray: bool(value.startMinimizedToTray, base.startMinimizedToTray),
@@ -259,6 +262,8 @@ interface SettingsStoreState {
   cloud: CloudSettings
   cloudUpdatedAt: string | null
   local: LocalSystemSettings
+  onboardingStep: OnboardingStep | null
+  setOnboardingStep: (step: OnboardingStep | null) => void
   isSettingsOpen: boolean
   activeTab: SettingsTabId
 
@@ -284,6 +289,8 @@ export const useSettingsStore = create<SettingsStoreState>()((set, get) => ({
   cloud: initialCached.settings,
   cloudUpdatedAt: initialCached.updatedAt,
   local: readLocalSystemSettings(),
+  onboardingStep: null,
+  setOnboardingStep: (onboardingStep) => set({ onboardingStep, isSettingsOpen: false }),
   isSettingsOpen: false,
   activeTab: 'general',
 
@@ -350,7 +357,10 @@ export const useSettingsStore = create<SettingsStoreState>()((set, get) => ({
   resetFactorySettings: () => {
     const now = new Date().toISOString()
     const freshCloud = createDefaultCloudSettings(get().cloud.language)
-    const freshLocal = { ...DEFAULT_LOCAL_SYSTEM_SETTINGS }
+    const freshLocal = {
+      ...DEFAULT_LOCAL_SYSTEM_SETTINGS,
+      onboardingCompleted: get().local.onboardingCompleted,
+    }
     writeCachedCloudSettings(freshCloud, now)
     writeLocalSystemSettings(freshLocal)
     set({
