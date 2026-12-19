@@ -5,13 +5,20 @@ updates:
     schedule:
       interval: "weekly"
     open-pull-requests-limit: 5
+    groups:
+      npm-minor-patch:
+        update-types: ["minor", "patch"]
     ignore:
+      # Upgrade the compiler together with tsconfig and lint tooling.
       - dependency-name: "typescript"
         versions: [">= 6.0.0"]
+      # Test new Vite majors with the React plugin and Tauri builds together.
       - dependency-name: "vite"
         versions: [">= 7.0.0"]
+      # Keep the React plugin on the version line tested with Vite 6.
       - dependency-name: "@vitejs/plugin-react"
         versions: [">= 5.0.0"]
+      # Match Node 22 in both GitHub Actions workflows.
       - dependency-name: "@types/node"
         versions: [">= 23.0.0"]
 
@@ -26,3 +33,6 @@ updates:
     schedule:
       interval: "weekly"
     open-pull-requests-limit: 3
+    groups:
+      github-actions:
+        patterns: ["*"]

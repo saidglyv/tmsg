@@ -40,6 +40,9 @@ jobs:
       - name: Unit tests
         run: npm run test
 
+      - name: Check Android resource generation
+        run: node --test scripts/configure-android.test.mjs
+
       - name: Build production bundle
         run: npm run build
         env:
@@ -83,4 +86,12 @@ jobs:
           touch dist/index.html
 
       - name: Run cargo check
-        run: cargo check --manifest-path src-tauri/Cargo.toml
+        run: |
+          if [[ -f src-tauri/Cargo.lock ]]; then
+            cargo check --locked --manifest-path src-tauri/Cargo.toml
+          else
+            cargo check --manifest-path src-tauri/Cargo.toml
+          fi
+
+      - name: Test desktop preferences and shortcut validation
+        run: cargo test --lib --locked --manifest-path src-tauri/Cargo.toml
