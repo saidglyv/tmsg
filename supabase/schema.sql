@@ -10,7 +10,7 @@
 --   6. public.user_settings
 --
 -- Features:
---   - Tenant-isolated composite primary keys (user_id, id) + unique indexes
+--   - Tenant-isolated composite primary keys (user_id, id)
 --   - Offline-first conflict resolution via updated_at
 --   - Soft deletes via deleted_at
 --   - Strict Row Level Security (RLS) scoped to authenticated users
@@ -19,13 +19,15 @@
 -- ============================================================================
 
 create or replace function public.ensure_updated_at()
-returns trigger
-language plpgsql
-set search_path = ''
-as $$
+returns trigger language plpgsql set search_path = '' as $$
 begin
-  if new.updated_at is null then
-    new.updated_at := now();
+  new.updated_at := coalesce(new.updated_at, now());
+  if tg_op = 'UPDATE' then
+    if new.updated_at < old.updated_at then return null; end if;
+    -- An explicit, later undo may restore a tombstone. A tie goes to deletion.
+    if tg_table_name <> 'user_settings' and new.updated_at = old.updated_at then
+      if old.deleted_at is not null and new.deleted_at is null then return null; end if;
+    end if;
   end if;
   return new;
 end;
@@ -47,7 +49,6 @@ create table if not exists public.projects (
   primary key (user_id, id)
 );
 
-create unique index if not exists uq_projects_user_id_id on public.projects (user_id, id);
 create index if not exists idx_projects_user_updated on public.projects (user_id, updated_at desc);
 
 drop trigger if exists trg_projects_updated_at on public.projects;
@@ -68,7 +69,7 @@ create table if not exists public.tasks (
   due_time text,
   duration_min integer,
   priority smallint not null default 0 check (priority between 0 and 3),
-  status text not null default 'todo' check (status in ('backlog', 'todo', 'in_progress', 'done')),
+  status text not null default 'todo' check (status in ('todo', 'in_progress', 'done')),
   tags text[] not null default '{}',
   is_completed boolean not null default false,
   completed_at timestamptz,
@@ -91,7 +92,6 @@ alter table public.tasks
   add column if not exists subtasks jsonb not null default '[]'::jsonb,
   add column if not exists recurrence text;
 
-create unique index if not exists uq_tasks_user_id_id on public.tasks (user_id, id);
 create index if not exists idx_tasks_user_updated on public.tasks (user_id, updated_at desc);
 create index if not exists idx_tasks_user_project on public.tasks (user_id, project_id);
 
@@ -120,7 +120,6 @@ create table if not exists public.habits (
 
 alter table public.habits alter column unit set default 'times';
 
-create unique index if not exists uq_habits_user_id_id on public.habits (user_id, id);
 create index if not exists idx_habits_user_updated on public.habits (user_id, updated_at desc);
 
 drop trigger if exists trg_habits_updated_at on public.habits;
@@ -145,7 +144,6 @@ create table if not exists public.habit_logs (
   foreign key (user_id, habit_id) references public.habits (user_id, id) on delete cascade
 );
 
-create unique index if not exists uq_habit_logs_user_id_id on public.habit_logs (user_id, id);
 create index if not exists idx_habit_logs_user_updated on public.habit_logs (user_id, updated_at desc);
 create index if not exists idx_habit_logs_user_habit on public.habit_logs (user_id, habit_id);
 
@@ -174,7 +172,6 @@ create table if not exists public.focus_sessions (
   foreign key (user_id, task_id) references public.tasks (user_id, id) on delete set null (task_id)
 );
 
-create unique index if not exists uq_focus_sessions_user_id_id on public.focus_sessions (user_id, id);
 create index if not exists idx_focus_sessions_user_updated on public.focus_sessions (user_id, updated_at desc);
 create index if not exists idx_focus_sessions_user_task on public.focus_sessions (user_id, task_id);
 
