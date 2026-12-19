@@ -1,10 +1,4 @@
-import { az } from '@/i18n/locales/az'
-import { de } from '@/i18n/locales/de'
 import { en } from '@/i18n/locales/en'
-import { es } from '@/i18n/locales/es'
-import { fr } from '@/i18n/locales/fr'
-import { ru } from '@/i18n/locales/ru'
-import { tr } from '@/i18n/locales/tr'
 import type { Translations } from '@/i18n/types'
 import type { AppLanguage } from '@/types'
 
@@ -25,14 +19,33 @@ export const SUPPORTED_LANGUAGES: ReadonlyArray<{
   { code: 'es', nativeName: 'Español', englishName: 'Spanish', bcp47: 'es-ES' },
 ]
 
-export const DICTIONARIES: Record<AppLanguage, Translations> = {
-  en,
-  ru,
-  az,
-  tr,
-  fr,
-  de,
-  es,
+const dictionaries: Partial<Record<AppLanguage, Translations>> = { en }
+const loaders = {
+  ru: () => import('./locales/ru').then((module) => module.ru),
+  az: () => import('./locales/az').then((module) => module.az),
+  tr: () => import('./locales/tr').then((module) => module.tr),
+  fr: () => import('./locales/fr').then((module) => module.fr),
+  de: () => import('./locales/de').then((module) => module.de),
+  es: () => import('./locales/es').then((module) => module.es),
+}
+const pending = new Map<AppLanguage, Promise<void>>()
+const listeners = new Set<() => void>()
+
+export function subscribeDictionaries(notify: () => void) {
+  listeners.add(notify)
+  return () => { listeners.delete(notify) }
+}
+
+export function loadDictionary(lang: AppLanguage): Promise<void> {
+  if (lang === 'en' || dictionaries[lang]) return Promise.resolve()
+  const existing = pending.get(lang)
+  if (existing) return existing
+  const request = loaders[lang]().then((translations) => {
+    dictionaries[lang] = translations
+    listeners.forEach((notify) => notify())
+  }).finally(() => pending.delete(lang))
+  pending.set(lang, request)
+  return request
 }
 
 export function isSupportedLanguage(code: unknown): code is AppLanguage {
@@ -68,5 +81,5 @@ export function getBcp47Locale(lang: AppLanguage): string {
 }
 
 export function getDictionary(lang: AppLanguage): Translations {
-  return DICTIONARIES[lang] ?? en
+  return dictionaries[lang] ?? en
 }

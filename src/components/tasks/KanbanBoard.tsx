@@ -1,3 +1,4 @@
+import { resolveTaskInput } from '@/lib/task-input'
 import { useUiStore } from '@/stores/useUiStore'
 import { useTaskStore } from '@/stores/useTaskStore'
 import { useMemo, useState } from 'react'
@@ -36,7 +37,6 @@ import {
   formatDuration,
   formatHumanDate,
   formatTimeDisplay,
-  getTodayISO,
   isOverdue,
   isToday,
 } from '@/lib/date-utils'
@@ -349,9 +349,7 @@ export function KanbanBoard({
   const setTaskStatus = useTaskStore((s) => s.setTaskStatus)
   const addTask = useTaskStore((s) => s.addTask)
 
-  const defaultProjectId = useSettingsStore((s) => s.cloud.defaultProjectId)
-  const defaultPriority = useSettingsStore((s) => s.cloud.defaultPriority)
-  const defaultDueDate = useSettingsStore((s) => s.cloud.defaultDueDate)
+  const cloud = useSettingsStore((s) => s.cloud)
 
   const [draggingId, setDraggingId] = useState<string | null>(null)
 
@@ -402,25 +400,11 @@ export function KanbanBoard({
   }
 
   const handleQuickCreate = (status: TaskStatus, title: string) => {
-    const today = getTodayISO()
-    let project_id: string | null = defaultProjectId
-    let due_date: string | null = defaultDueDate === 'today' ? today : null
-
-    if (activeView.type === 'project') {
-      project_id = activeView.id
-    } else if (activeView.id === 'inbox') {
-      project_id = null
-    } else if (activeView.id === 'today' || activeView.id === 'next7') {
-      due_date = today
-    }
-
-    const created = addTask({
-      title,
-      project_id,
-      due_date,
-      priority: defaultPriority,
-      status,
+    const { input } = resolveTaskInput(title, {
+      cloud, activeView, projects: Array.from(projectMap.values()), status,
     })
+    if (!input.title) return
+    const created = addTask(input)
     if (window.innerWidth >= 768) {
       selectTask(created.id)
     }

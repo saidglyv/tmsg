@@ -1,177 +1,87 @@
 import { addDaysISO, formatDateISO, getTodayISO, parseISODate } from '@/lib/date-utils'
-import type { ParsedTaskInput, Priority, Project } from '@/types'
+import type { AppLanguage, ParsedTaskInput, Priority, Project } from '@/types'
 
 const BOUNDARY_START = '(?:^|[\\s,;(\\[])'
 const BOUNDARY_END = '(?=$|[\\s,;.!?\\)\\]])'
 
-const WEEKDAY_PREP_OPT = '(?:(?:в|во|на|on|next|am|le|el)\\s+)?'
-const WEEKDAY_PREP_REQ = '(?:в|во|на|on|next|by|am|le|el)\\s+'
-
-const WEEKDAY_TOKENS: ReadonlyArray<{ pattern: string; targetDay: number }> = [
-  // Monday (1): EN, RU, AZ, TR, FR, DE, ES
-  {
-    pattern: `(?:${WEEKDAY_PREP_OPT}(?:понедельник|пн|monday|bazar\\s+ertəsi|bazar\\s+ertesi|pazartesi|lundi|montag|lunes)|${WEEKDAY_PREP_REQ}(?:mon|pzt|lun))`,
-    targetDay: 1,
-  },
-  // Tuesday (2)
-  {
-    pattern: `(?:${WEEKDAY_PREP_OPT}(?:вторник|вт|tuesday|çərşənbə\\s+axşamı|cersenbe\\s+axsami|salı|sali|mardi|dienstag|martes)|${WEEKDAY_PREP_REQ}(?:tues|tue|mar))`,
-    targetDay: 2,
-  },
-  // Wednesday (3)
-  {
-    pattern: `(?:${WEEKDAY_PREP_OPT}(?:среду|среда|ср|wednesday|çərşənbə|cersenbe|çarşamba|carsamba|mercredi|mittwoch|miércoles|miercoles)|${WEEKDAY_PREP_REQ}(?:wed|mer))`,
-    targetDay: 3,
-  },
-  // Thursday (4)
-  {
-    pattern: `(?:${WEEKDAY_PREP_OPT}(?:четверг|чт|thursday|cümə\\s+axşamı|cume\\s+axsami|perşembe|persembe|jeudi|donnerstag|jueves)|${WEEKDAY_PREP_REQ}(?:thurs|thur|thu|jeu))`,
-    targetDay: 4,
-  },
-  // Friday (5)
-  {
-    pattern: `(?:${WEEKDAY_PREP_OPT}(?:пятницу|пятница|пт|friday|cümə|cume|cuma|vendredi|freitag|viernes)|${WEEKDAY_PREP_REQ}(?:fri|ven))`,
-    targetDay: 5,
-  },
-  // Saturday (6)
-  {
-    pattern: `(?:${WEEKDAY_PREP_OPT}(?:субботу|суббота|сб|saturday|şənbə|senbe|cumartesi|samedi|samstag|sábado|sabado)|${WEEKDAY_PREP_REQ}(?:sat|cmt|sam))`,
-    targetDay: 6,
-  },
-  // Sunday (0)
-  {
-    pattern: `(?:${WEEKDAY_PREP_OPT}(?:воскресенье|вс|sunday|bazar\\s+günü|bazar\\s+gunu|pazar\\s+günü|pazar\\s+gunu|dimanche|sonntag|domingo)|${WEEKDAY_PREP_REQ}(?:sun|bazar|pazar|paz|dim))`,
-    targetDay: 0,
-  },
-]
-
-const RU_MONTH_MAP: Record<string, number> = {
-  янв: 0,
-  января: 0,
-  январь: 0,
-  фев: 1,
-  февраля: 1,
-  февраль: 1,
-  мар: 2,
-  марта: 2,
-  март: 2,
-  апр: 3,
-  апреля: 3,
-  апрель: 3,
-  май: 4,
-  мая: 4,
-  июн: 5,
-  июня: 5,
-  июнь: 5,
-  июл: 6,
-  июля: 6,
-  июль: 6,
-  авг: 7,
-  августа: 7,
-  август: 7,
-  сен: 8,
-  сент: 8,
-  сентября: 8,
-  сентябрь: 8,
-  окт: 9,
-  октября: 9,
-  октябрь: 9,
-  ноя: 10,
-  ноября: 10,
-  ноябрь: 10,
-  дек: 11,
-  декабря: 11,
-  декабрь: 11,
+interface DateWords {
+  relative: [string, string, string, string] // today, tomorrow, +2, +7
+  inDays: string
+  weekdays: string[] // Monday first
+  months: string[]
+  timePrep: string
+  suffix?: string
 }
 
-const INTL_MONTH_MAP: Record<string, number> = {
-  jan: 0,
-  january: 0,
-  janvier: 0,
-  januar: 0,
-  enero: 0,
-  yanvar: 0,
-  ocak: 0,
-  feb: 1,
-  february: 1,
-  février: 1,
-  fevrier: 1,
-  februar: 1,
-  febrero: 1,
-  fevral: 1,
-  şubat: 1,
-  subat: 1,
-  mar: 2,
-  march: 2,
-  mars: 2,
-  märz: 2,
-  marz: 2,
-  marzo: 2,
-  mart: 2,
-  apr: 3,
-  april: 3,
-  avril: 3,
-  abril: 3,
-  aprel: 3,
-  nisan: 3,
-  may: 4,
-  mai: 4,
-  mayo: 4,
-  mayıs: 4,
-  mayis: 4,
-  jun: 5,
-  june: 5,
-  juin: 5,
-  juni: 5,
-  junio: 5,
-  iyun: 5,
-  haziran: 5,
-  jul: 6,
-  july: 6,
-  juillet: 6,
-  juli: 6,
-  julio: 6,
-  iyul: 6,
-  temmuz: 6,
-  aug: 7,
-  august: 7,
-  août: 7,
-  aout: 7,
-  agosto: 7,
-  avqust: 7,
-  ağustos: 7,
-  agustos: 7,
-  sep: 8,
-  sept: 8,
-  september: 8,
-  septembre: 8,
-  septiembre: 8,
-  sentyabr: 8,
-  eylül: 8,
-  eylul: 8,
-  oct: 9,
-  october: 9,
-  octobre: 9,
-  oktober: 9,
-  octubre: 9,
-  oktyabr: 9,
-  ekim: 9,
-  nov: 10,
-  november: 10,
-  novembre: 10,
-  noviembre: 10,
-  noyabr: 10,
-  kasım: 10,
-  kasim: 10,
-  dec: 11,
-  december: 11,
-  décembre: 11,
-  decembre: 11,
-  dezember: 11,
-  diciembre: 11,
-  dekabr: 11,
-  aralık: 11,
-  aralik: 11,
+const words: Record<AppLanguage, DateWords> = {
+  en: {
+    relative: ['today|tod', 'tomorrow|tmrw|tmr', 'day\\s+after\\s+tomorrow', 'next\\s+week'],
+    inDays: 'in\\s+(\\d{1,3})\\s+days?',
+    weekdays: ['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday']
+      .map((day, i) => {
+        const short = ['mon', 'tues|tue', 'wed', 'thurs|thur|thu', 'fri', 'sat', 'sun'][i]
+        return '(?:(?:on|next)\\s+)?' + day + '|(?:on|next|by)\\s+(?:' + short + ')'
+      }),
+    months: ['jan|january', 'feb|february', 'mar|march', 'apr|april', 'may', 'jun|june',
+      'jul|july', 'aug|august', 'sep|sept|september', 'oct|october', 'nov|november', 'dec|december'],
+    timePrep: 'at',
+  },
+  ru: {
+    relative: ['сегодня', 'завтра', 'послезавтра', 'через\\s+неделю'],
+    inDays: 'через\\s+(\\d{1,3})\\s+(?:день|дня|дней)',
+    weekdays: ['понедельник|пн', 'вторник|вт', 'среду|среда|ср', 'четверг|чт',
+      'пятницу|пятница|пт', 'субботу|суббота|сб', 'воскресенье|вс']
+      .map((day) => '(?:(?:в|во|на)\\s+)?(?:' + day + ')'),
+    months: ['января|январь|янв', 'февраля|февраль|фев', 'марта|март|мар', 'апреля|апрель|апр',
+      'мая|май', 'июня|июнь|июн', 'июля|июль|июл', 'августа|август|авг', 'сентября|сентябрь|сен|сент',
+      'октября|октябрь|окт', 'ноября|ноябрь|ноя', 'декабря|декабрь|дек'],
+    timePrep: 'в',
+  },
+  az: {
+    relative: ['bu\\s+gün|bugün|bugun', 'sabah', 'birigün|birigun|biri\\s+gün', 'gələn\\s+həftə|gelen\\s+hefte'],
+    inDays: '(\\d{1,3})\\s+gün\\s+sonra',
+    weekdays: ['bazar\\s+ertəsi|bazar\\s+ertesi', 'çərşənbə\\s+axşamı|cersenbe\\s+axsami',
+      'çərşənbə|cersenbe', 'cümə\\s+axşamı|cume\\s+axsami', 'cümə|cume', 'şənbə|senbe',
+      'bazar\\s+günü|bazar\\s+gunu|on\\s+bazar'],
+    months: ['yanvar', 'fevral', 'mart', 'aprel', 'may', 'iyun', 'iyul', 'avqust', 'sentyabr', 'oktyabr', 'noyabr', 'dekabr'],
+    timePrep: 'saat', suffix: "[-'’]?(?:da|də|de)",
+  },
+  tr: {
+    relative: ['bugün|bugun', 'yarın|yarin', 'öbür\\s+gün|obur\\s+gun|ertesi\\s+gün', 'gelecek\\s+hafta|haftaya'],
+    inDays: '(\\d{1,3})\\s+gün\\s+sonra',
+    weekdays: ['pazartesi|on\\s+pzt', 'salı|sali', 'çarşamba|carsamba', 'perşembe|persembe', 'cuma',
+      'cumartesi|on\\s+cmt', 'pazar\\s+günü|pazar\\s+gunu|on\\s+(?:pazar|paz)'],
+    months: ['ocak', 'şubat|subat', 'mart', 'nisan', 'mayıs|mayis', 'haziran', 'temmuz',
+      'ağustos|agustos', 'eylül|eylul', 'ekim', 'kasım|kasim', 'aralık|aralik'],
+    timePrep: 'saat', suffix: "[-'’]?(?:da|de|ta|te)",
+  },
+  fr: {
+    relative: ["aujourd['’]hui|aujourdhui", 'demain', 'après-demain|apres-demain', '(?:la\\s+)?semaine\\s+prochaine'],
+    inDays: 'dans\\s+(\\d{1,3})\\s+jours?',
+    weekdays: ['lundi', 'mardi', 'mercredi', 'jeudi', 'vendredi', 'samedi', 'dimanche']
+      .map((day) => '(?:le\\s+)?' + day + '|le\\s+' + day.slice(0, 3)),
+    months: ['janvier', 'février|fevrier', 'mars', 'avril', 'mai', 'juin', 'juillet',
+      'août|aout', 'septembre', 'octobre', 'novembre', 'décembre|decembre'],
+    timePrep: 'à',
+  },
+  de: {
+    relative: ['heute', 'morgen', 'übermorgen|ubermorgen', 'nächste\\s+woche|naechste\\s+woche'],
+    inDays: 'in\\s+(\\d{1,3})\\s+tag(?:e|en)?',
+    weekdays: ['montag', 'dienstag', 'mittwoch', 'donnerstag', 'freitag', 'samstag', 'sonntag']
+      .map((day) => '(?:am\\s+)?' + day),
+    months: ['januar', 'februar', 'märz|marz', 'april', 'mai', 'juni', 'juli', 'august',
+      'september', 'oktober', 'november', 'dezember'],
+    timePrep: 'um', suffix: '\\s*uhr',
+  },
+  es: {
+    relative: ['hoy', 'mañana|manana', 'pasado\\s+mañana|pasado\\s+manana', '(?:la\\s+)?(?:próxima|proxima)\\s+semana'],
+    inDays: 'en\\s+(\\d{1,3})\\s+d[ií]as?',
+    weekdays: ['lunes', 'martes', 'miércoles|miercoles', 'jueves', 'viernes', 'sábado|sabado', 'domingo']
+      .map((day) => '(?:el\\s+)?(?:' + day + ')'),
+    months: ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto',
+      'septiembre', 'octubre', 'noviembre', 'diciembre'],
+    timePrep: 'a\\s+las|a',
+  },
 }
 
 function getNextWeekdayISO(targetDay: number, baseDate: Date): string {
@@ -201,7 +111,8 @@ function formatTime(hours: number, minutes: number): string | null {
 export function parseSmartTaskInput(
   rawInput: string,
   projects: ReadonlyArray<Project> = [],
-  now: Date = new Date()
+  now: Date = new Date(),
+  language: AppLanguage = 'en'
 ): ParsedTaskInput {
   let working = rawInput.trim()
   let due_date: string | null = null
@@ -242,6 +153,8 @@ export function parseSmartTaskInput(
       if (!tags.includes(lowerName)) {
         tags.push(lowerName)
       }
+    } else {
+      continue // Preserve unknown @mentions, including a second possible project.
     }
     spansToRemove.push({ start: tokenMatch.index, len: tokenMatch[0].length })
   }
@@ -268,45 +181,11 @@ export function parseSmartTaskInput(
     working = removeSpan(working, tokenStart, token.length)
   }
 
-  // 3. Extract time across 7 languages:
-  // "в 18:00", "at 18:00", "saat 18:00", "18:00-da", "18:00'de", "à 18:00", "à 18h30", "um 18:00", "a las 18:00"
-  const timePrepositions = '(?:(?:в|at|saat|à|a\\s+las|a|um)\\s+)?'
-  const timeSuffixes = "(?:[-'’]?(?:da|də|de|ta|te)|\\s*uhr)?"
-
-  const time24Regex = new RegExp(
-    `${BOUNDARY_START}(${timePrepositions}([01]?\\d|2[0-3])[:h]([0-5]\\d)${timeSuffixes})${BOUNDARY_END}`,
-    'iu'
-  )
-  const time24Match = time24Regex.exec(working)
-  if (time24Match) {
-    const fullToken = time24Match[1]
-    const formatted = formatTime(Number(time24Match[2]), Number(time24Match[3]))
-    if (formatted) {
-      due_time = formatted
-      matchedTimeText = fullToken.trim()
-      const tokenStart = time24Match.index + time24Match[0].indexOf(fullToken)
-      working = removeSpan(working, tokenStart, fullToken.length)
-    }
-  }
-
-  // French "à 18h" (requires preposition so bare durations like "2h" or "8h" stay in the title)
-  if (!due_time) {
-    const frHourRegex = new RegExp(
-      `${BOUNDARY_START}(à\\s+([01]?\\d|2[0-3])h)${BOUNDARY_END}`,
-      'iu'
-    )
-    const frMatch = frHourRegex.exec(working)
-    if (frMatch) {
-      const fullToken = frMatch[1]
-      const formatted = formatTime(Number(frMatch[2]), 0)
-      if (formatted) {
-        due_time = formatted
-        matchedTimeText = fullToken.trim()
-        const tokenStart = frMatch.index + frMatch[0].indexOf(fullToken)
-        working = removeSpan(working, tokenStart, fullToken.length)
-      }
-    }
-  }
+  const locale = words[language]
+  const rules = language === 'en' ? [words.en] : [locale, words.en]
+  const preps = rules.map((entry) => entry.timePrep).join('|')
+  const timePrepositions = `(?:(?:${preps})\\s+)?`
+  const timeSuffixes = locale.suffix ? `(?:${locale.suffix})?` : ''
 
   // 12-hour AM/PM ("at 6:30pm", "10am")
   if (!due_time) {
@@ -332,10 +211,45 @@ export function parseSmartTaskInput(
     }
   }
 
+  const time24Regex = new RegExp(
+    `${BOUNDARY_START}(${timePrepositions}([01]?\\d|2[0-3])${language === 'fr' ? '[:h]' : ':'}([0-5]\\d)${timeSuffixes})${BOUNDARY_END}`,
+    'iu'
+  )
+  const time24Match = !due_time && time24Regex.exec(working)
+  if (time24Match) {
+    const fullToken = time24Match[1]
+    const formatted = formatTime(Number(time24Match[2]), Number(time24Match[3]))
+    if (formatted) {
+      due_time = formatted
+      matchedTimeText = fullToken.trim()
+      const tokenStart = time24Match.index + time24Match[0].indexOf(fullToken)
+      working = removeSpan(working, tokenStart, fullToken.length)
+    }
+  }
+
+  // French "à 18h" (requires preposition so bare durations like "2h" or "8h" stay in the title)
+  if (!due_time && language === 'fr') {
+    const frHourRegex = new RegExp(
+      `${BOUNDARY_START}(à\\s+([01]?\\d|2[0-3])h)${BOUNDARY_END}`,
+      'iu'
+    )
+    const frMatch = frHourRegex.exec(working)
+    if (frMatch) {
+      const fullToken = frMatch[1]
+      const formatted = formatTime(Number(frMatch[2]), 0)
+      if (formatted) {
+        due_time = formatted
+        matchedTimeText = fullToken.trim()
+        const tokenStart = frMatch.index + frMatch[0].indexOf(fullToken)
+        working = removeSpan(working, tokenStart, fullToken.length)
+      }
+    }
+  }
+
   // Preposition + bare hour ("в 18", "at 9", "saat 18", "à 18", "um 18", "a las 18")
   if (!due_time) {
     const hourOnlyRegex = new RegExp(
-      `${BOUNDARY_START}((?:в|at|saat|à|um|a\\s+las)\\s+([01]?\\d|2[0-3])(?:\\s*uhr)?)${BOUNDARY_END}`,
+      `${BOUNDARY_START}((?:${preps})\\s+([01]?\\d|2[0-3])${timeSuffixes})${BOUNDARY_END}`,
       'iu'
     )
     const hourOnlyMatch = hourOnlyRegex.exec(working)
@@ -351,34 +265,11 @@ export function parseSmartTaskInput(
     }
   }
 
-  // 4. Extract date across all 7 languages (EN, RU, AZ, TR, FR, DE, ES)
-  const relativeRules: ReadonlyArray<{ pattern: string; offsetDays: number }> = [
-    // +2 days (match longer multi-word phrases before +1 day!)
-    {
-      pattern:
-        'послезавтра|day\\s+after\\s+tomorrow|birigün|birigun|biri\\s+gün|öbür\\s+gün|obur\\s+gun|ertesi\\s+gün|après-demain|apres-demain|übermorgen|ubermorgen|pasado\\s+mañana|pasado\\s+manana',
-      offsetDays: 2,
-    },
-    // +7 days
-    {
-      pattern:
-        'через\\s+неделю|next\\s+week|gələn\\s+həftə|gelen\\s+hefte|gelecek\\s+hafta|haftaya|(?:la\\s+)?semaine\\s+prochaine|nächste\\s+woche|naechste\\s+woche|(?:la\\s+)?próxima\\s+semana|(?:la\\s+)?proxima\\s+semana',
-      offsetDays: 7,
-    },
-    // +1 day (Tomorrow)
-    {
-      pattern:
-        'завтра|tomorrow|tmrw|tmr|sabah|yarın|yarin|demain|morgen|mañana|manana',
-      offsetDays: 1,
-    },
-    // 0 days (Today)
-    {
-      pattern:
-        "сегодня|today|tod|bu\\s+gün|bugün|bugun|aujourd['’]hui|aujourdhui|heute|hoy",
-      offsetDays: 0,
-    },
-  ]
 
+  const relativeRules = [2, 7, 1, 0].map((offsetDays) => ({
+    offsetDays,
+    pattern: rules.map((entry) => entry.relative[offsetDays === 7 ? 3 : offsetDays]).join('|'),
+  }))
   for (const rule of relativeRules) {
     if (due_date) break
     const regex = new RegExp(`${BOUNDARY_START}(${rule.pattern})${BOUNDARY_END}`, 'iu')
@@ -395,18 +286,13 @@ export function parseSmartTaskInput(
   // 4b. "in N days" across languages
   if (!due_date) {
     const inDaysRegex = new RegExp(
-      `${BOUNDARY_START}((?:через\\s+(\\d{1,3})\\s+(?:день|дня|дней))|(?:in\\s+(\\d{1,3})\\s+(?:days?|tagen?))|(?:(\\d{1,3})\\s+gün\\s+sonra)|(?:dans\\s+(\\d{1,3})\\s+jours?)|(?:en\\s+(\\d{1,3})\\s+d[ií]as?))${BOUNDARY_END}`,
+      `${BOUNDARY_START}(${rules.map((entry) => entry.inDays).join('|')})${BOUNDARY_END}`,
       'iu'
     )
     const inDaysMatch = inDaysRegex.exec(working)
     if (inDaysMatch) {
       const fullToken = inDaysMatch[1]
-      const countStr =
-        inDaysMatch[2] ??
-        inDaysMatch[3] ??
-        inDaysMatch[4] ??
-        inDaysMatch[5] ??
-        inDaysMatch[6]
+      const countStr = inDaysMatch[2] ?? inDaysMatch[3]
       const count = Number(countStr)
       if (!Number.isNaN(count) && count >= 0) {
         due_date = addDaysISO(count, now)
@@ -419,12 +305,13 @@ export function parseSmartTaskInput(
 
   // 4c. Weekdays (7 languages)
   if (!due_date) {
-    for (const item of WEEKDAY_TOKENS) {
-      const regex = new RegExp(`${BOUNDARY_START}(${item.pattern})${BOUNDARY_END}`, 'iu')
+    for (let i = 0; i < 7; i++) {
+      const pattern = rules.map((entry) => entry.weekdays[i]).join('|')
+      const regex = new RegExp(`${BOUNDARY_START}(${pattern})${BOUNDARY_END}`, 'iu')
       const match = regex.exec(working)
       if (match) {
         const token = match[1]
-        due_date = getNextWeekdayISO(item.targetDay, now)
+        due_date = getNextWeekdayISO((i + 1) % 7, now)
         matchedDateText = token
         const tokenStart = match.index + match[0].indexOf(token)
         working = removeSpan(working, tokenStart, token.length)
@@ -474,40 +361,17 @@ export function parseSmartTaskInput(
     }
   }
 
-  // 4f. Day + Russian month names
   if (!due_date) {
-    const ruMonthNames = Object.keys(RU_MONTH_MAP).join('|')
-    const ruDayMonthRegex = new RegExp(
-      `${BOUNDARY_START}((0?[1-9]|[12]\\d|3[01])\\s+(${ruMonthNames}))${BOUNDARY_END}`,
-      'iu'
-    )
-    const ruMatch = ruDayMonthRegex.exec(working)
-    if (ruMatch) {
-      const token = ruMatch[1]
-      const day = Number(ruMatch[2])
-      const month = RU_MONTH_MAP[ruMatch[3].toLowerCase()]
-      if (month !== undefined) {
-        let year = now.getFullYear()
-        let candidate = new Date(year, month, day)
-        if (formatDateISO(candidate) < getTodayISO(now)) {
-          year += 1
-          candidate = new Date(year, month, day)
-        }
-        if (candidate.getMonth() === month && candidate.getDate() === day) {
-          due_date = formatDateISO(candidate)
-          matchedDateText = token
-          const tokenStart = ruMatch.index + ruMatch[0].indexOf(token)
-          working = removeSpan(working, tokenStart, token.length)
-        }
-      }
+    const months = new Map<string, number>()
+    for (const rule of rules) {
+      rule.months.forEach((aliases, index) => {
+        for (const alias of aliases.split('|')) months.set(alias, index)
+      })
     }
-  }
-
-  // 4g. Day + International month names (EN, AZ, TR, FR, DE, ES)
-  if (!due_date) {
-    const intlMonthNames = Object.keys(INTL_MONTH_MAP).join('|')
+    const intlMonthNames = [...months.keys()].join('|')
+    const connector = language === 'es' ? '(?:de\\s+)?' : ''
     const intlDayMonthRegex = new RegExp(
-      `${BOUNDARY_START}((?:(${intlMonthNames})\\s+(0?[1-9]|[12]\\d|3[01]))|(?:(0?[1-9]|[12]\\d|3[01])\\.?\\s+(?:de\\s+)?(${intlMonthNames})))${BOUNDARY_END}`,
+      `${BOUNDARY_START}((?:(${intlMonthNames})\\s+(0?[1-9]|[12]\\d|3[01]))|(?:(0?[1-9]|[12]\\d|3[01])\\.?\\s+${connector}(${intlMonthNames})))${BOUNDARY_END}`,
       'iu'
     )
     const intlMatch = intlDayMonthRegex.exec(working)
@@ -515,7 +379,7 @@ export function parseSmartTaskInput(
       const token = intlMatch[1]
       const monthKey = (intlMatch[2] ?? intlMatch[5] ?? '').toLowerCase()
       const day = Number(intlMatch[3] ?? intlMatch[4])
-      const month = INTL_MONTH_MAP[monthKey]
+      const month = months.get(monthKey)
       if (month !== undefined) {
         let year = now.getFullYear()
         let candidate = new Date(year, month, day)

@@ -13,7 +13,7 @@ import { useTranslation } from '@/i18n/useTranslation'
 import { PRIORITY_META, getPriorityLabel } from '@/lib/constants'
 import { addDaysISO, formatHumanDate, formatTimeDisplay } from '@/lib/date-utils'
 import { triggerHaptic } from '@/lib/haptics'
-import { parseSmartTaskInput } from '@/lib/smart-parser'
+import { resolveTaskInput } from '@/lib/task-input'
 import { cn } from '@/lib/utils'
 import { useSettingsStore } from '@/stores/useSettingsStore'
 import type { Priority } from '@/types'
@@ -24,17 +24,13 @@ function MobileQuickAddForm({ onClose }: { onClose: () => void }) {
   const projects = useTaskStore((s) => s.projects)
   const addTask = useTaskStore((s) => s.addTask)
 
-  const enableNlp = useSettingsStore((s) => s.cloud.enableNlp)
-  const defaultProjectId = useSettingsStore((s) => s.cloud.defaultProjectId)
-  const defaultPriority = useSettingsStore((s) => s.cloud.defaultPriority)
-  const defaultDueDate = useSettingsStore((s) => s.cloud.defaultDueDate)
+  const cloud = useSettingsStore((s) => s.cloud)
+  const { enableNlp } = cloud
 
   const [value, setValue] = useState('')
   const [manualPriority, setManualPriority] = useState<Priority | null>(null)
-  const [manualDate, setManualDate] = useState<string | null>(null)
-  const [manualProjectId, setManualProjectId] = useState<string | null>(() =>
-    activeView.type === 'project' ? activeView.id : defaultProjectId
-  )
+  const [manualDate, setManualDate] = useState<string | null>()
+  const [manualProjectId, setManualProjectId] = useState<string | null>()
   const inputRef = useRef<HTMLInputElement | null>(null)
 
   useEffect(() => {
@@ -44,24 +40,14 @@ function MobileQuickAddForm({ onClose }: { onClose: () => void }) {
     return () => window.clearTimeout(timer)
   }, [])
 
-  const parsed = useMemo(() => {
-    if (!enableNlp || !value.trim()) return null
-    return parseSmartTaskInput(value, projects)
-  }, [enableNlp, value, projects])
-
   const todayISO = useTodayISO()
+  const { parsed, input } = useMemo(() => resolveTaskInput(value, {
+    cloud, projects, activeView, today: todayISO, manualPriority, manualProjectId, manualDate,
+  }), [value, cloud, projects, activeView, todayISO, manualPriority, manualProjectId, manualDate])
+  const effectivePriority = input.priority
   const tomorrowISO = addDaysISO(1)
-  const effectivePriority: Priority = parsed?.priority ?? manualPriority ?? defaultPriority
-  const effectiveDate =
-    parsed?.due_date ??
-    manualDate ??
-    (activeView.type === 'smart' &&
-    (activeView.id === 'today' || activeView.id === 'next7')
-      ? todayISO
-      : defaultDueDate === 'today'
-        ? todayISO
-        : null)
-  const effectiveProjectId = parsed?.project_id ?? manualProjectId
+  const effectiveDate = input.due_date
+  const effectiveProjectId = input.project_id
 
   const activeProject = useMemo(
     () =>
@@ -73,18 +59,8 @@ function MobileQuickAddForm({ onClose }: { onClose: () => void }) {
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault()
-    const raw = value.trim()
-    if (!raw) return
-    const res = enableNlp ? parseSmartTaskInput(raw, projects) : null
-
-    addTask({
-      title: res ? res.title : raw,
-      project_id: res?.project_id ?? manualProjectId,
-      due_date: effectiveDate,
-      due_time: res?.due_time ?? null,
-      priority: effectivePriority,
-      tags: res?.tags ?? [],
-    })
+    if (!input.title) return
+    addTask(input)
 
     triggerHaptic(12)
     onClose()

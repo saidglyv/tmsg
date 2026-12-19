@@ -33,9 +33,6 @@ export default defineConfig({
     rollupOptions: {
       output: {
         manualChunks(id) {
-          if (id.includes('/src/i18n/locales/') || id.includes('\\src\\i18n\\locales\\')) {
-            return 'i18n-locales'
-          }
           if (!id.includes('node_modules')) return
           if (id.includes('@supabase/')) return 'vendor-supabase'
           if (id.includes('framer-motion') || id.includes('motion-dom') || id.includes('motion-utils')) {

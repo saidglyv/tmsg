@@ -1,6 +1,6 @@
 import { useUiStore } from '@/stores/useUiStore'
 import { useTaskStore } from '@/stores/useTaskStore'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useMemo, useRef, useState } from 'react'
 import {
   BarChart3,
   Calendar,
@@ -46,14 +46,14 @@ import { SUPPORTED_LANGUAGES } from '@/i18n'
 import { useTranslation } from '@/i18n/useTranslation'
 import { exportFullJsonBackup } from '@/lib/backup-utils'
 import { PRIORITY_META, PROJECT_ICONS } from '@/lib/constants'
-import { formatHumanDate, getTodayISO } from '@/lib/date-utils'
-import { parseSmartTaskInput } from '@/lib/smart-parser'
+import { formatHumanDate } from '@/lib/date-utils'
+import { resolveTaskInput } from '@/lib/task-input'
 import { syncEngine } from '@/lib/sync-engine'
 import { cn } from '@/lib/utils'
 import { useFocusStore } from '@/stores/useFocusStore'
 import { useSettingsStore } from '@/stores/useSettingsStore'
 import { useSyncStore } from '@/stores/useSyncStore'
-import type { AppLanguage, Project, Task } from '@/types'
+import type { Project, Task } from '@/types'
 
 type PaletteGroup = 'commands' | 'navigation' | 'projects' | 'tasks'
 
@@ -88,11 +88,16 @@ interface GlobalSearchModalProps {
   onRequestQuickAdd?: () => void
 }
 
-export function GlobalSearchModal({ onRequestQuickAdd }: GlobalSearchModalProps) {
+export function GlobalSearchModal(props: GlobalSearchModalProps) {
+  const isOpen = useUiStore((s) => s.isSearchOpen)
+  return isOpen ? <SearchPalette {...props} /> : null
+}
+
+function SearchPalette({ onRequestQuickAdd }: GlobalSearchModalProps) {
   const { t, language } = useTranslation()
   const isMobile = useIsMobileViewport()
 
-  const open = useUiStore((s) => s.isSearchOpen)
+  const activeView = useUiStore((s) => s.activeView)
   const setOpen = useUiStore((s) => s.setSearchOpen)
   const tasks = useTaskStore((s) => s.tasks)
   const projects = useTaskStore((s) => s.projects)
@@ -123,10 +128,10 @@ export function GlobalSearchModal({ onRequestQuickAdd }: GlobalSearchModalProps)
     return map
   }, [projects])
 
-  const closeAndRun = (fn: () => void) => {
+  const closeAndRun = useCallback((fn: () => void) => {
     setOpen(false)
     fn()
-  }
+  }, [setOpen])
 
   const allActionItems = useMemo<PaletteItem[]>(() => {
     const sc = cloud.shortcuts
@@ -264,7 +269,7 @@ export function GlobalSearchModal({ onRequestQuickAdd }: GlobalSearchModalProps)
         keywords: `language locale язык ${lang.code} ${lang.nativeName.toLowerCase()}`,
         Icon: Globe,
         onRun: () =>
-          closeAndRun(() => updateCloudSettings({ language: lang.code as AppLanguage })),
+          closeAndRun(() => updateCloudSettings({ language: lang.code })),
       })
     }
 
@@ -370,7 +375,6 @@ export function GlobalSearchModal({ onRequestQuickAdd }: GlobalSearchModalProps)
     }
 
     return [...cmds, ...navs]
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [
     cloud.shortcuts,
     cloud.enabledModules,
@@ -380,6 +384,8 @@ export function GlobalSearchModal({ onRequestQuickAdd }: GlobalSearchModalProps)
     taskLayoutMode,
     timerRunning,
     user,
+    closeAndRun, onRequestQuickAdd, openSettings, setActiveSection, setActiveView,
+    setMobileQuickAddOpen, setTaskLayoutMode, toggleTimer, toggleZenMode, updateCloudSettings,
   ])
 
   const results = useMemo<PaletteItem[]>(() => {
@@ -472,26 +478,13 @@ export function GlobalSearchModal({ onRequestQuickAdd }: GlobalSearchModalProps)
           Icon: Plus,
           onRun: () =>
             closeAndRun(() => {
-              const parsed = cloud.enableNlp
-                ? parseSmartTaskInput(trimmed, projects)
-                : null
-              addTask({
-                title: parsed ? parsed.title : trimmed,
-                project_id: parsed?.project_id ?? cloud.defaultProjectId,
-                due_date:
-                  parsed?.due_date ??
-                  (cloud.defaultDueDate === 'today' ? getTodayISO() : null),
-                due_time: parsed?.due_time ?? null,
-                priority: parsed?.priority ?? cloud.defaultPriority,
-                tags: parsed?.tags ?? [],
-              })
+              addTask(resolveTaskInput(trimmed, { cloud, projects, activeView }).input)
             }),
         })
       }
     }
 
     return items
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [
     query,
     allActionItems,
@@ -499,29 +492,13 @@ export function GlobalSearchModal({ onRequestQuickAdd }: GlobalSearchModalProps)
     tasks,
     projectMap,
     t,
-    cloud.enableNlp,
-    cloud.defaultProjectId,
-    cloud.defaultDueDate,
-    cloud.defaultPriority,
+    cloud, activeView, addTask, closeAndRun, selectTask, setActiveSection, setActiveView,
   ])
 
-  const handleOpenChange = (nextOpen: boolean) => {
-    if (nextOpen) {
-      setQuery('')
-      setActiveIndex(0)
-    }
-    setOpen(nextOpen)
+  const focusInput = (event: Event) => {
+    event.preventDefault()
+    inputRef.current?.focus()
   }
-
-  useEffect(() => {
-    if (!open) return
-    const timer = window.setTimeout(() => {
-      setQuery('')
-      setActiveIndex(0)
-      inputRef.current?.focus()
-    }, 15)
-    return () => window.clearTimeout(timer)
-  }, [open])
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
     if (results.length === 0) return
@@ -735,11 +712,12 @@ export function GlobalSearchModal({ onRequestQuickAdd }: GlobalSearchModalProps)
 
   if (isMobile) {
     return (
-      <Sheet open={open} onOpenChange={handleOpenChange}>
+      <Sheet open onOpenChange={setOpen}>
         <SheetContent
+          onOpenAutoFocus={focusInput}
           side="bottom"
           showHandle
-          onSwipeClose={() => handleOpenChange(false)}
+          onSwipeClose={() => setOpen(false)}
           className="overflow-hidden p-0 pb-[env(safe-area-inset-bottom)]"
         >
           <SheetTitle className="sr-only">{t.common.search}</SheetTitle>
@@ -753,8 +731,9 @@ export function GlobalSearchModal({ onRequestQuickAdd }: GlobalSearchModalProps)
   }
 
   return (
-    <Dialog open={open} onOpenChange={handleOpenChange}>
+    <Dialog open onOpenChange={setOpen}>
       <DialogContent
+        onOpenAutoFocus={focusInput}
         hideClose
         className="top-[14%] translate-y-0 gap-0 overflow-hidden p-0 sm:max-w-xl"
       >

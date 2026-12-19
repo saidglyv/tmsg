@@ -40,7 +40,7 @@ describe('parseSmartTaskInput', () => {
 
   it('parses multilingual relative dates across RU, AZ, TR, FR, DE, and ES', () => {
     expect(
-      parseSmartTaskInput('Оплатить хостинг послезавтра в 09:15 !2 #дом', SAMPLE_PROJECTS, REFERENCE_NOW)
+      parseSmartTaskInput('Оплатить хостинг послезавтра в 09:15 !2 #дом', SAMPLE_PROJECTS, REFERENCE_NOW, 'ru')
     ).toMatchObject({
       title: 'Оплатить хостинг',
       due_date: '2026-05-15',
@@ -50,7 +50,7 @@ describe('parseSmartTaskInput', () => {
     })
 
     expect(
-      parseSmartTaskInput('Server yeniləməsi sabah 14:00-da !1', SAMPLE_PROJECTS, REFERENCE_NOW)
+      parseSmartTaskInput('Server yeniləməsi sabah 14:00-da !1', SAMPLE_PROJECTS, REFERENCE_NOW, 'az')
     ).toMatchObject({
       title: 'Server yeniləməsi',
       due_date: '2026-05-14',
@@ -59,7 +59,7 @@ describe('parseSmartTaskInput', () => {
     })
 
     expect(
-      parseSmartTaskInput('Yedekleme kontrolü yarın saat 11:45', SAMPLE_PROJECTS, REFERENCE_NOW)
+      parseSmartTaskInput('Yedekleme kontrolü yarın saat 11:45', SAMPLE_PROJECTS, REFERENCE_NOW, 'tr')
     ).toMatchObject({
       title: 'Yedekleme kontrolü',
       due_date: '2026-05-14',
@@ -67,7 +67,7 @@ describe('parseSmartTaskInput', () => {
     })
 
     expect(
-      parseSmartTaskInput('Revue architecture après-demain à 16h30', SAMPLE_PROJECTS, REFERENCE_NOW)
+      parseSmartTaskInput('Revue architecture après-demain à 16h30', SAMPLE_PROJECTS, REFERENCE_NOW, 'fr')
     ).toMatchObject({
       title: 'Revue architecture',
       due_date: '2026-05-15',
@@ -75,7 +75,7 @@ describe('parseSmartTaskInput', () => {
     })
 
     expect(
-      parseSmartTaskInput('Backup prüfen übermorgen um 8 uhr', SAMPLE_PROJECTS, REFERENCE_NOW)
+      parseSmartTaskInput('Backup prüfen übermorgen um 8 uhr', SAMPLE_PROJECTS, REFERENCE_NOW, 'de')
     ).toMatchObject({
       title: 'Backup prüfen',
       due_date: '2026-05-15',
@@ -83,7 +83,7 @@ describe('parseSmartTaskInput', () => {
     })
 
     expect(
-      parseSmartTaskInput('Revisar despliegue mañana a las 19:00', SAMPLE_PROJECTS, REFERENCE_NOW)
+      parseSmartTaskInput('Revisar despliegue mañana a las 19:00', SAMPLE_PROJECTS, REFERENCE_NOW, 'es')
     ).toMatchObject({
       title: 'Revisar despliegue',
       due_date: '2026-05-14',
@@ -95,14 +95,14 @@ describe('parseSmartTaskInput', () => {
     expect(parseSmartTaskInput('Rotate TLS certs in 5 days', [], REFERENCE_NOW).due_date).toBe(
       '2026-05-18'
     )
-    expect(parseSmartTaskInput('Проверить логи через 3 дня', [], REFERENCE_NOW).due_date).toBe(
+    expect(parseSmartTaskInput('Проверить логи через 3 дня', [], REFERENCE_NOW, 'ru').due_date).toBe(
       '2026-05-16'
     )
-    expect(parseSmartTaskInput('Audit 4 gün sonra', [], REFERENCE_NOW).due_date).toBe('2026-05-17')
-    expect(parseSmartTaskInput('Livraison dans 10 jours', [], REFERENCE_NOW).due_date).toBe(
+    expect(parseSmartTaskInput('Audit 4 gün sonra', [], REFERENCE_NOW, 'az').due_date).toBe('2026-05-17')
+    expect(parseSmartTaskInput('Livraison dans 10 jours', [], REFERENCE_NOW, 'fr').due_date).toBe(
       '2026-05-23'
     )
-    expect(parseSmartTaskInput('Entrega en 2 días', [], REFERENCE_NOW).due_date).toBe('2026-05-15')
+    expect(parseSmartTaskInput('Entrega en 2 días', [], REFERENCE_NOW, 'es').due_date).toBe('2026-05-15')
   })
 
   it('computes upcoming weekdays and advances 7 days when today is the same weekday', () => {
@@ -110,8 +110,8 @@ describe('parseSmartTaskInput', () => {
     expect(parseSmartTaskInput('Team sync on friday', [], REFERENCE_NOW).due_date).toBe(
       '2026-05-15'
     )
-    expect(parseSmartTaskInput('Созвон в среду', [], REFERENCE_NOW).due_date).toBe('2026-05-20')
-    expect(parseSmartTaskInput('Planung am montag', [], REFERENCE_NOW).due_date).toBe('2026-05-18')
+    expect(parseSmartTaskInput('Созвон в среду', [], REFERENCE_NOW, 'ru').due_date).toBe('2026-05-20')
+    expect(parseSmartTaskInput('Planung am montag', [], REFERENCE_NOW, 'de').due_date).toBe('2026-05-18')
   })
 
   it('handles 12-hour AM/PM midnight and noon edge cases and defaults date to today', () => {
@@ -145,7 +145,7 @@ describe('parseSmartTaskInput', () => {
     expect(parseSmartTaskInput('Renew domain 10.01', [], REFERENCE_NOW).due_date).toBe(
       '2027-01-10'
     )
-    expect(parseSmartTaskInput('Отчёт 25 мая', [], REFERENCE_NOW).due_date).toBe('2026-05-25')
+    expect(parseSmartTaskInput('Отчёт 25 мая', [], REFERENCE_NOW, 'ru').due_date).toBe('2026-05-25')
     expect(parseSmartTaskInput('Release cut Dec 15', [], REFERENCE_NOW).due_date).toBe(
       '2026-12-15'
     )
@@ -182,7 +182,7 @@ describe('parseSmartTaskInput', () => {
     expect(durationTokens.due_time).toBeNull()
     expect(durationTokens.due_date).toBeNull()
 
-    const frenchPrepositionHour = parseSmartTaskInput('Rendez-vous à 18h', [], REFERENCE_NOW)
+    const frenchPrepositionHour = parseSmartTaskInput('Rendez-vous à 18h', [], REFERENCE_NOW, 'fr')
     expect(frenchPrepositionHour.title).toBe('Rendez-vous')
     expect(frenchPrepositionHour.due_time).toBe('18:00')
 
@@ -194,7 +194,7 @@ describe('parseSmartTaskInput', () => {
     expect(sunWithPrep.title).toBe('Team sync')
     expect(sunWithPrep.due_date).toBe('2026-05-17')
 
-    const frenchWeekdayPrep = parseSmartTaskInput('Réunion le mer', [], REFERENCE_NOW)
+    const frenchWeekdayPrep = parseSmartTaskInput('Réunion le mer', [], REFERENCE_NOW, 'fr')
     expect(frenchWeekdayPrep.title).toBe('Réunion')
     expect(frenchWeekdayPrep.due_date).toBe('2026-05-20')
   })
@@ -204,4 +204,22 @@ describe('parseSmartTaskInput', () => {
     expect(bare.title).toBe('tomorrow')
     expect(bare.due_date).toBe('2026-05-14')
   })
+})
+
+it.each([['6:30 pm', '18:30'], ['12:15 am', '00:15'], ['12:15 pm', '12:15']])(
+  'reads spaced AM/PM first for %s', (input, expected) => {
+    expect(parseSmartTaskInput('Call @alex at ' + input, [], REFERENCE_NOW))
+      .toMatchObject({ title: 'Call @alex', due_time: expected, project_id: null })
+  }
+)
+
+it('recognizes only the active language plus English and keeps unresolved mentions', () => {
+  const parse = (text: string) => parseSmartTaskInput(text, SAMPLE_PROJECTS, REFERENCE_NOW, 'ru')
+  expect(parse('Ask @alex morgen lundi 6 juin dans 3 jours')).toMatchObject({
+    due_date: null, title: 'Ask @alex morgen lundi 6 juin dans 3 jours',
+  })
+  expect(parse('Ask @alex tomorrow @backend-infra')).toMatchObject({
+    title: 'Ask @alex', due_date: '2026-05-14', project_id: 'proj-infra',
+  })
+  expect(parseSmartTaskInput('Email Morgen', [], REFERENCE_NOW, 'en').due_date).toBeNull()
 })

@@ -40,34 +40,38 @@ import { useIsMobileViewport } from '@/components/ui/responsive-modal'
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from '@/components/ui/sheet'
 import { TaskDetailPanel } from '@/components/tasks/TaskDetailPanel'
 import { useTranslation } from '@/i18n/useTranslation'
-import { formatDuration, formatHumanDate, getTodayISO, isOverdue } from '@/lib/date-utils'
+import { formatDuration, formatHumanDate, isOverdue } from '@/lib/date-utils'
 import { useShouldReduceMotion } from '@/lib/use-reduced-motion'
 import { cn } from '@/lib/utils'
 import { useContextMenuStore } from '@/stores/useContextMenuStore'
-import type { Priority, Project, Task } from '@/types'
+import { useTodayISO } from '@/hooks/useTodayISO'
+import { moveToQuadrant, quadrantFor, type Quadrant } from '@/lib/eisenhower'
+import type { Project, Task } from '@/types'
 
 interface MatrixCardProps {
   task: Task
+  current: Quadrant
   project: Project | null
-  quadrants: ReadonlyArray<{ priority: Priority; label: string; dotColor: string }>
+  quadrants: ReadonlyArray<{ quadrant: Quadrant; label: string; dotColor: string }>
   onSelect: () => void
   onToggleComplete: () => void
-  onMovePriority: (priority: Priority) => void
+  onMove: (quadrant: Quadrant) => void
 }
 
 function MatrixCard({
   task,
+  current,
   project,
   quadrants,
   onSelect,
   onToggleComplete,
-  onMovePriority,
+  onMove,
 }: MatrixCardProps) {
   const { t, language } = useTranslation()
   const openTaskMenu = useContextMenuStore((s) => s.openTaskMenu)
   const { attributes, listeners, setNodeRef, isDragging } = useDraggable({
     id: `matrix-task:${task.id}`,
-    data: { taskId: task.id, priority: task.priority },
+    data: { taskId: task.id },
   })
 
   const overdue = isOverdue(task.due_date, task.due_time)
@@ -145,13 +149,13 @@ function MatrixCard({
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end">
           {quadrants
-            .filter((q) => q.priority !== task.priority)
+            .filter((q) => q.quadrant !== current)
             .map((q) => (
               <DropdownMenuItem
-                key={q.priority}
+                key={q.quadrant}
                 onClick={(e) => {
                   e.stopPropagation()
-                  onMovePriority(q.priority)
+                  onMove(q.quadrant)
                 }}
               >
                 <span
@@ -168,22 +172,22 @@ function MatrixCard({
 }
 
 interface QuadrantBoxProps {
-  priority: Priority
+  quadrant: Quadrant
   title: string
   subtitle: string
   accentColor: string
   badgeLabel: string
   tasks: Task[]
   projectMap: Map<string, Project>
-  quadrantsMeta: ReadonlyArray<{ priority: Priority; label: string; dotColor: string }>
+  quadrantsMeta: ReadonlyArray<{ quadrant: Quadrant; label: string; dotColor: string }>
   onSelectTask: (id: string) => void
   onToggleComplete: (id: string) => void
-  onMovePriority: (taskId: string, priority: Priority) => void
-  onQuickAdd: (priority: Priority, title: string) => void
+  onMove: (taskId: string, quadrant: Quadrant) => void
+  onQuickAdd: (quadrant: Quadrant, title: string) => void
 }
 
 function QuadrantBox({
-  priority,
+  quadrant,
   title,
   subtitle,
   accentColor,
@@ -193,20 +197,20 @@ function QuadrantBox({
   quadrantsMeta,
   onSelectTask,
   onToggleComplete,
-  onMovePriority,
+  onMove,
   onQuickAdd,
 }: QuadrantBoxProps) {
   const { t } = useTranslation()
   const { isOver, setNodeRef } = useDroppable({
-    id: `quadrant:${priority}`,
-    data: { priority },
+    id: `quadrant:${quadrant}`,
+    data: { quadrant },
   })
   const [draft, setDraft] = useState('')
 
   const handleAdd = (e: React.FormEvent) => {
     e.preventDefault()
     if (!draft.trim()) return
-    onQuickAdd(priority, draft.trim())
+    onQuickAdd(quadrant, draft.trim())
     setDraft('')
   }
 
@@ -268,11 +272,12 @@ function QuadrantBox({
             <MatrixCard
               key={task.id}
               task={task}
+              current={quadrant}
               project={task.project_id ? (projectMap.get(task.project_id) ?? null) : null}
               quadrants={quadrantsMeta}
               onSelect={() => onSelectTask(task.id)}
               onToggleComplete={() => onToggleComplete(task.id)}
-              onMovePriority={(p) => onMovePriority(task.id, p)}
+              onMove={(p) => onMove(task.id, p)}
             />
           ))
         )}
@@ -319,25 +324,29 @@ export function EisenhowerView() {
       .sort((a, b) => a.order - b.order)
   }, [tasks, projectFilter])
 
+  const today = useTodayISO()
   const byQuadrant = useMemo(() => {
-    return {
-      q1: filteredTasks.filter((item) => item.priority === 3),
-      q2: filteredTasks.filter((item) => item.priority === 2),
-      q3: filteredTasks.filter((item) => item.priority === 1),
-      q4: filteredTasks.filter((item) => item.priority === 0),
-    }
-  }, [filteredTasks])
+    const groups: Record<Quadrant, Task[]> = { q1: [], q2: [], q3: [], q4: [] }
+    for (const task of filteredTasks) groups[quadrantFor(task, today)].push(task)
+    return groups
+  }, [filteredTasks, today])
 
-  const quadrantsMeta = useMemo(
-    () =>
-      [
-        { priority: 3 as Priority, label: `I • ${t.matrix.q1Title}`, dotColor: '#f43f5e' },
-        { priority: 2 as Priority, label: `II • ${t.matrix.q2Title}`, dotColor: '#f59e0b' },
-        { priority: 1 as Priority, label: `III • ${t.matrix.q3Title}`, dotColor: '#3b82f6' },
-        { priority: 0 as Priority, label: `IV • ${t.matrix.q4Title}`, dotColor: '#64748b' },
-      ] as const,
-    [t]
-  )
+  const quadrantsMeta = [
+    { quadrant: 'q1', badge: 'I', dotColor: '#f43f5e' },
+    { quadrant: 'q2', badge: 'II', dotColor: '#f59e0b' },
+    { quadrant: 'q3', badge: 'III', dotColor: '#3b82f6' },
+    { quadrant: 'q4', badge: 'IV', dotColor: '#64748b' },
+  ] as const
+  const options = quadrantsMeta.map((q) => ({
+    ...q, label: q.badge + ' • ' + t.matrix[`${q.quadrant}Title`],
+  }))
+
+  function move(id: string, target: Quadrant) {
+    const task = tasks.find((item) => item.id === id)
+    if (task && quadrantFor(task, today) !== target) {
+      updateTask(id, moveToQuadrant(task, target, today))
+    }
+  }
 
   const draggingTask = useMemo(
     () => (draggingId ? (tasks.find((item) => item.id === draggingId) ?? null) : null),
@@ -361,20 +370,19 @@ export function EisenhowerView() {
     if (!over) return
 
     const activeData = active.data.current as { taskId?: string } | undefined
-    const overData = over.data.current as { priority?: Priority } | undefined
-    if (!activeData?.taskId || overData?.priority === undefined) return
+    const overData = over.data.current as { quadrant?: Quadrant } | undefined
+    if (!activeData?.taskId || overData?.quadrant === undefined) return
 
-    updateTask(activeData.taskId, { priority: overData.priority })
+    move(activeData.taskId, overData.quadrant)
   }
 
-  const handleQuickAdd = (priority: Priority, title: string) => {
+  const handleQuickAdd = (target: Quadrant, title: string) => {
     const project_id =
       projectFilter === '__all__' || projectFilter === '__inbox__' ? null : projectFilter
     addTask({
       title,
       project_id,
-      priority,
-      due_date: priority === 3 ? getTodayISO() : null,
+      ...moveToQuadrant({ priority: 0, due_date: null }, target, today),
     })
   }
 
@@ -428,65 +436,23 @@ export function EisenhowerView() {
 
         <div className="flex-1 overflow-y-auto p-4 sm:p-5">
           <div className="mx-auto grid h-full min-h-[560px] max-w-6xl gap-4 md:grid-cols-2">
-            <QuadrantBox
-              priority={3}
-              badgeLabel="I"
-              title={t.matrix.q1Title}
-              subtitle={t.matrix.q1Sub}
-              accentColor="#f43f5e"
-              tasks={byQuadrant.q1}
-              projectMap={projectMap}
-              quadrantsMeta={quadrantsMeta}
-              onSelectTask={setInspectingTaskId}
-              onToggleComplete={toggleTaskComplete}
-              onMovePriority={(id, p) => updateTask(id, { priority: p })}
-              onQuickAdd={handleQuickAdd}
-            />
-
-            <QuadrantBox
-              priority={2}
-              badgeLabel="II"
-              title={t.matrix.q2Title}
-              subtitle={t.matrix.q2Sub}
-              accentColor="#f59e0b"
-              tasks={byQuadrant.q2}
-              projectMap={projectMap}
-              quadrantsMeta={quadrantsMeta}
-              onSelectTask={setInspectingTaskId}
-              onToggleComplete={toggleTaskComplete}
-              onMovePriority={(id, p) => updateTask(id, { priority: p })}
-              onQuickAdd={handleQuickAdd}
-            />
-
-            <QuadrantBox
-              priority={1}
-              badgeLabel="III"
-              title={t.matrix.q3Title}
-              subtitle={t.matrix.q3Sub}
-              accentColor="#3b82f6"
-              tasks={byQuadrant.q3}
-              projectMap={projectMap}
-              quadrantsMeta={quadrantsMeta}
-              onSelectTask={setInspectingTaskId}
-              onToggleComplete={toggleTaskComplete}
-              onMovePriority={(id, p) => updateTask(id, { priority: p })}
-              onQuickAdd={handleQuickAdd}
-            />
-
-            <QuadrantBox
-              priority={0}
-              badgeLabel="IV"
-              title={t.matrix.q4Title}
-              subtitle={t.matrix.q4Sub}
-              accentColor="#64748b"
-              tasks={byQuadrant.q4}
-              projectMap={projectMap}
-              quadrantsMeta={quadrantsMeta}
-              onSelectTask={setInspectingTaskId}
-              onToggleComplete={toggleTaskComplete}
-              onMovePriority={(id, p) => updateTask(id, { priority: p })}
-              onQuickAdd={handleQuickAdd}
-            />
+            {quadrantsMeta.map(({ quadrant, badge, dotColor }) => (
+              <QuadrantBox
+                key={quadrant}
+                quadrant={quadrant}
+                badgeLabel={badge}
+                title={t.matrix[`${quadrant}Title`]}
+                subtitle={t.matrix[`${quadrant}Sub`]}
+                accentColor={dotColor}
+                tasks={byQuadrant[quadrant]}
+                projectMap={projectMap}
+                quadrantsMeta={options}
+                onSelectTask={setInspectingTaskId}
+                onToggleComplete={toggleTaskComplete}
+                onMove={move}
+                onQuickAdd={handleQuickAdd}
+              />
+            ))}
           </div>
         </div>
 

@@ -22,10 +22,12 @@
       var g = parseInt(hex.slice(2, 4), 16) / 255;
       var b = parseInt(hex.slice(4, 6), 16) / 255;
       var toLin = function (c) {
-        return c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4);
+        return c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4);
       };
       var lum = 0.2126 * toLin(r) + 0.7152 * toLin(g) + 0.0722 * toLin(b);
-      root.style.setProperty('--primary-foreground', lum > 0.28 ? '#0b0d12' : '#ffffff');
+      var blackContrast = (lum + 0.05) / 0.05;
+      var whiteContrast = 1.05 / (lum + 0.05);
+      root.style.setProperty('--primary-foreground', blackContrast >= whiteContrast ? '#000000' : '#ffffff');
     }
     if (s.borderRadius === 'sharp') root.style.setProperty('--radius', '0.25rem');
     else if (s.borderRadius === 'soft') root.style.setProperty('--radius', '0.875rem');

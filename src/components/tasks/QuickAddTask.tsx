@@ -1,11 +1,12 @@
+import { useTodayISO } from '@/hooks/useTodayISO'
 import { useUiStore } from '@/stores/useUiStore'
 import { useTaskStore } from '@/stores/useTaskStore'
 import { useMemo, useState, type RefObject } from 'react'
 import { Calendar, Clock, Flag, Folder, Hash, Plus } from 'lucide-react'
 import { useTranslation } from '@/i18n/useTranslation'
 import { PRIORITY_META, getPriorityLabel } from '@/lib/constants'
-import { formatHumanDate, formatTimeDisplay, getTodayISO } from '@/lib/date-utils'
-import { parseSmartTaskInput } from '@/lib/smart-parser'
+import { formatHumanDate, formatTimeDisplay } from '@/lib/date-utils'
+import { resolveTaskInput } from '@/lib/task-input'
 import { cn } from '@/lib/utils'
 import { useSettingsStore } from '@/stores/useSettingsStore'
 import type { Priority } from '@/types'
@@ -22,20 +23,17 @@ export function QuickAddTask({ inputRef }: QuickAddTaskProps) {
   const selectTask = useUiStore((s) => s.selectTask)
   const setActiveView = useUiStore((s) => s.setActiveView)
 
-  const enableNlp = useSettingsStore((s) => s.cloud.enableNlp)
-  const defaultProjectId = useSettingsStore((s) => s.cloud.defaultProjectId)
-  const defaultPriority = useSettingsStore((s) => s.cloud.defaultPriority)
-  const defaultDueDate = useSettingsStore((s) => s.cloud.defaultDueDate)
+  const cloud = useSettingsStore((s) => s.cloud)
+  const { enableNlp, defaultPriority } = cloud
 
   const [value, setValue] = useState('')
   const [manualPriority, setManualPriority] = useState<Priority | null>(null)
 
-  const parsed = useMemo(() => {
-    if (!enableNlp || !value.trim()) return null
-    return parseSmartTaskInput(value, projects)
-  }, [enableNlp, value, projects])
-
-  const effectivePriority: Priority = parsed?.priority ?? manualPriority ?? defaultPriority
+  const todayISO = useTodayISO()
+  const { parsed, input } = useMemo(() => resolveTaskInput(value, {
+    cloud, projects, activeView, today: todayISO, manualPriority,
+  }), [value, cloud, projects, activeView, todayISO, manualPriority])
+  const effectivePriority = input.priority
 
   const matchedProject = useMemo(() => {
     if (!parsed?.project_id) return null
@@ -50,37 +48,8 @@ export function QuickAddTask({ inputRef }: QuickAddTaskProps) {
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault()
-    const raw = value.trim()
-    if (!raw) return
-
-    const result = enableNlp ? parseSmartTaskInput(raw, projects) : null
-    const today = getTodayISO()
-
-    let project_id: string | null = result?.project_id ?? null
-    let fallbackDueDate: string | null = defaultDueDate === 'today' ? today : null
-
-    if (!project_id) {
-      if (activeView.type === 'project') {
-        project_id = activeView.id
-      } else if (activeView.id === 'inbox') {
-        project_id = null
-      } else {
-        project_id = defaultProjectId
-      }
-    }
-
-    if (activeView.type === 'smart' && (activeView.id === 'today' || activeView.id === 'next7')) {
-      fallbackDueDate = today
-    }
-
-    const created = addTask({
-      title: result ? result.title : raw,
-      project_id,
-      due_date: result?.due_date ?? fallbackDueDate,
-      due_time: result?.due_time ?? null,
-      priority: result?.priority ?? manualPriority ?? defaultPriority,
-      tags: result?.tags ?? [],
-    })
+    if (!input.title) return
+    const created = addTask(input)
 
     if (activeView.type === 'smart' && activeView.id === 'completed') {
       setActiveView({ type: 'smart', id: 'inbox' })
