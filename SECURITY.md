@@ -1,38 +1,32 @@
-# Security Policy
+# Security policy
 
-## Supported Versions
+## Reporting a vulnerability
 
-| Version | Supported |
-| ------- | --------- |
-| 1.0.x   | Yes       |
+The supported release line is 1.0.x. Please use [GitHub private vulnerability reporting](https://github.com/saidglyv/tmsg/security/advisories/new) or email `said.guliev07@gmail.com` with the subject `[SECURITY] tmsg`.
 
-## Data Isolation & Threat Model
+Include the affected version, platform, steps to reproduce and likely impact. Use sample data and remove credentials from logs or screenshots. Keep exploit details out of public issues.
 
-`tmsg` is a client-side desktop and mobile application built on Tauri 2 with optional cloud synchronization backed by Supabase (PostgreSQL + Auth + Realtime).
+## Local data and accounts
 
-### 1. Row Level Security (RLS)
-All user tables defined in [`supabase/schema.sql`](supabase/schema.sql) — `projects`, `tasks`, `habits`, `habit_logs`, `focus_sessions`, and `user_settings` — enforce strict PostgreSQL Row Level Security policies (`(select auth.uid()) = user_id` on `SELECT`, `INSERT`, `UPDATE`, and `DELETE`) with tenant-scoped composite keys `(user_id, id)` and `anon` table privileges revoked. Authenticated clients can only read or mutate rows owned by their own user ID.
+Anyone with access to your OS profile may be able to read app data. tmsg does not encrypt its local stores or JSON exports.
 
-### 2. Client Keys & Secret Hygiene
-- Client builds only consume two public environment variables: `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` (the publishable anonymous key designed for RLS-protected browser/native clients).
-- Never embed a Supabase `service_role` key or database password in `.env.local`, frontend code, or GitHub Actions client build variables.
-- Local `.env*` files (except `.env.example`) and Android signing keystores (`*.keystore`, `*.jks`) are gitignored and excluded from version control.
+- The WebView stores workspace data and queued changes in IndexedDB (`tmsg-db`), with a localStorage fallback. It also caches preferences in localStorage. When configured, Supabase Auth persists its session under `tmsg-supabase-auth`.
+- **Local-only mode** works without an account. While signed out, tmsg skips workspace sync and automatic GitHub release checks. A manual update check contacts GitHub. Markdown previews can load remote images. A configured Supabase client also checks for an existing session at startup.
+- **Signing in** can merge local tasks, projects, habits and focus sessions into the account. A change of account resets cached workspace preferences. If the previous workspace belonged to an account, tmsg resets the active task, habit and focus stores before loading the next account. It cancels the previous sync session and replays pending edits by user ID.
+- **Signing out** asks for confirmation if changes are pending. The app attempts global sign-out and can fall back to local sign-out. Successful sign-out resets the active workspace and cloud preferences. Queued edits remain on this device for that account. Desktop preferences such as the global shortcut and tray behavior stay with the device.
+- **Reset settings to factory defaults** resets workspace preferences and the local settings cache, keeping the current language. Workspace preferences sync when signed in. The reset does not change native desktop settings.
+- **Wipe all local workspace data** attempts to clear both IndexedDB stores, including pending changes for every account, `tmsg-` localStorage keys and the reminder session cache. It restores default settings and sample data. This does not erase cloud records, exported files or native desktop preferences. Storage restrictions can prevent cleanup.
 
-### 3. Local Cache & Offline Storage
-- To work offline without latency, `tmsg` caches tasks, projects, habits, focus sessions, and the pending mutation queue locally inside the OS WebView's IndexedDB (`tmsg-db`) with a `localStorage` fallback.
-- On shared machines, treat your OS user profile as the trust boundary:
-  - Signing out from **Settings -> Account** clears the active Supabase session token, resets the active workspace and cloud preferences, and retains pending edits on this device for the same account. The app asks for confirmation when edits are pending. Clearing the update cache leaves those edits intact.
-  - **Reset settings to factory defaults** restores interface and system preferences to defaults.
-  - **Wipe all local workspace data** permanently clears local IndexedDB (`tmsg-db`), `localStorage`, and `sessionStorage` caches on the device.
-- Running in **Local-only mode** disables all remote network synchronization and keeps data strictly inside local device storage.
+## Supabase
 
-### 4. Tauri Capabilities & Content Security Policy
-Native OS APIs follow Tauri v2's least-privilege capability model (`src-tauri/capabilities/`) paired with an explicit WebView Content Security Policy (`src-tauri/tauri.conf.json`). Desktop-only plugins (`tray-icon`, `global-shortcut`, `autostart`, `window-state`) are compiled exclusively on desktop targets via `#[cfg(not(any(target_os = "android", target_os = "ios")))]`.
+The [schema](supabase/schema.sql) revokes table privileges from `anon`. Row Level Security policies restrict authenticated reads, inserts, updates and deletes to rows where `auth.uid()` matches `user_id`. Projects, tasks, habits, habit logs and focus sessions use `(user_id, id)` as the primary key. Settings use `user_id` alone. Apply the [migration](supabase/migrations/20261219_v1_0_0_to_v1_0_1.sql) to existing 1.0.0 or 1.0.1 databases before upgrading clients.
 
-## Reporting a Vulnerability
+Use only the project URL and a publishable or legacy anon key in `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY`. Client builds expose these values. Keep service-role keys, database passwords and signing credentials out of frontend builds.
 
-If you discover a security vulnerability (such as an RLS policy bypass, XSS vector in Markdown rendering, or Tauri capability escalation):
+[Git ignore rules](.gitignore) cover `.env`, `.env.*` except `.env.example`, `*.jks`, `*.keystore` and `keystore.properties`. They do not remove tracked files or previous commits.
 
-1. **Do not open a public GitHub issue** with exploit details.
-2. When the repository is public, use **GitHub Private Vulnerability Reporting** under **Security -> Report a vulnerability**, or email `said.guliev07@gmail.com` with `[SECURITY] tmsg` in the subject line.
-3. Include minimal reproduction steps, affected platform/version, and impact assessment. Reports are reviewed promptly and patched before disclosure.
+## Native access and network policy
+
+The [main window capability](src-tauri/capabilities/default.json) grants `core:default` and `notification:default`. The desktop build registers Rust commands for desktop status, autostart, tray behavior, startup visibility, always-on-top and the global shortcut. Android excludes this desktop module.
+
+The [Tauri WebView policy](src-tauri/tauri.conf.json) sets `script-src 'self'`, allows inline styles for animations and blocks objects and framing. Connections are limited to the app origin, Tauri IPC, HTTPS and secure WebSockets on Supabase subdomains, and the GitHub API. Image sources also include arbitrary HTTPS hosts, data URLs, blobs and local assets. This policy applies to the packaged app. A browser serving the frontend separately needs its own CSP.
