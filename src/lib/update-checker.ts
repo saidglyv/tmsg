@@ -34,6 +34,11 @@ export function isNewerVersion(candidate: string, current: string = APP_VERSION)
   return false
 }
 
+export function clearUpdateCache(): void {
+  window.localStorage.removeItem(UPDATE_CACHE_KEY)
+  useUpdateStore.setState({ availableVersion: null, manualStatus: 'idle' })
+}
+
 function readUpdateCache(): CachedUpdateCheck | null {
   if (typeof window === 'undefined') return null
   try {

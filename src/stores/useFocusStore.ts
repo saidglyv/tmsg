@@ -359,7 +359,7 @@ export const useFocusStore = create<FocusStoreState>()(
         }
         set({
           focus_sessions: Array.from(map.values()).sort((a, b) =>
-            b.completed_at.localeCompare(a.completed_at)
+            Date.parse(b.completed_at) - Date.parse(a.completed_at)
           ),
         })
       },
@@ -390,7 +390,7 @@ export const useFocusStore = create<FocusStoreState>()(
           if (!exists) {
             return {
               focus_sessions: [session, ...state.focus_sessions].sort((a, b) =>
-                b.completed_at.localeCompare(a.completed_at)
+                Date.parse(b.completed_at) - Date.parse(a.completed_at)
               ),
             }
           }

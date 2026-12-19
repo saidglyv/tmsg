@@ -324,9 +324,11 @@ function buildNextRecurringTask(completedTask: Task, existingTasks: Task[], now:
     completedTask.recurrence
   )
 
-  // The first task is the series root. Its id survives backups and subsequent occurrences.
-  const rootId = /^repeat:(.+):\d{4}-\d{2}-\d{2}$/.exec(completedTask.id)?.[1] ?? completedTask.id
-  const occurrenceId = `repeat:${rootId}:${nextDueDate}`
+  // Overdue tasks use the local day for scheduling. Identify the next
+  // occurrence by its position in the series so different clocks agree.
+  const previous = /^repeat:(.+):(\d+)$/.exec(completedTask.id)
+  const rootId = previous?.[1] ?? completedTask.id
+  const occurrenceId = `repeat:${rootId}:${Number(previous?.[2] ?? 0) + 1}`
   if (existingTasks.some((task) => task.id === occurrenceId)) return null
 
   const minOrder =

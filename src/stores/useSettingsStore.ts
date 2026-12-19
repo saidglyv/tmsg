@@ -134,6 +134,7 @@ function readCachedCloudSettings(): { settings: CloudSettings; updatedAt: string
     if (!raw) return { settings: defaults, updatedAt: null }
     const parsed = JSON.parse(raw) as Partial<CachedCloudBundle>
     const updatedAt = typeof parsed._updatedAt === 'string' ? parsed._updatedAt : null
+    delete parsed._updatedAt
     return {
       settings: sanitizeCloudSettings(parsed, defaults),
       updatedAt,
@@ -203,6 +204,7 @@ interface SettingsStoreState {
   applyRemoteCloudSettings: (remote: Partial<CloudSettings>, updatedAt: string) => void
 
   updateLocalSettings: (patch: Partial<LocalSystemSettings>) => void
+  resetCloudSettings: (displayName?: string) => void
   resetFactorySettings: () => void
 
   openSettings: (tab?: SettingsTabId) => void
@@ -259,7 +261,7 @@ export const useSettingsStore = create<SettingsStoreState>()((set, get) => ({
 
   applyRemoteCloudSettings: (remote, updatedAt) => {
     const localUpdated = get().cloudUpdatedAt
-    if (localUpdated && localUpdated > updatedAt) {
+    if (localUpdated && Date.parse(localUpdated) > Date.parse(updatedAt)) {
       return
     }
     const merged = sanitizeCloudSettings(remote, get().cloud)
@@ -274,6 +276,12 @@ export const useSettingsStore = create<SettingsStoreState>()((set, get) => ({
     }
     writeLocalSystemSettings(next)
     set({ local: next })
+  },
+
+  resetCloudSettings: (displayName = '') => {
+    const cloud = { ...createDefaultCloudSettings(), displayName }
+    writeCachedCloudSettings(cloud, null)
+    set({ cloud, cloudUpdatedAt: null, isSettingsOpen: false, activeTab: 'general' })
   },
 
   resetFactorySettings: () => {

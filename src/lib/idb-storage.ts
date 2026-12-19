@@ -1,5 +1,6 @@
 import { openDB, type IDBPDatabase } from 'idb'
 import type { StateStorage } from 'zustand/middleware'
+import { createId } from '@/lib/utils'
 import type { SyncQueueItem } from '@/types'
 
 const DB_NAME = 'tmsg-db'
@@ -22,29 +23,44 @@ function getDatabase(): Promise<IDBPDatabase> {
           db.createObjectStore(SYNC_QUEUE_STORE, { keyPath: 'queueKey' })
         }
       },
+    }).catch((error) => {
+      dbPromise = null
+      throw error
     })
   }
   return dbPromise
 }
 
+function clearFallback(name: string): void {
+  try {
+    window.localStorage.removeItem(name)
+  } catch {
+    // localStorage may be restricted even when IndexedDB works.
+  }
+}
+
 export const idbStorage: StateStorage = {
   getItem: async (name: string): Promise<string | null> => {
+    // A failed write can leave an older workspace in IndexedDB.
+    try {
+      const fallback = window.localStorage.getItem(name)
+      if (fallback !== null) return fallback
+    } catch {
+      // Continue with IndexedDB.
+    }
     try {
       const db = await getDatabase()
       const value = await db.get(STORE_NAME, name)
       return typeof value === 'string' ? value : null
     } catch {
-      try {
-        return window.localStorage.getItem(name)
-      } catch {
-        return null
-      }
+      return null
     }
   },
   setItem: async (name: string, value: string): Promise<void> => {
     try {
       const db = await getDatabase()
       await db.put(STORE_NAME, value, name)
+      clearFallback(name)
     } catch {
       try {
         window.localStorage.setItem(name, value)
@@ -54,110 +70,168 @@ export const idbStorage: StateStorage = {
     }
   },
   removeItem: async (name: string): Promise<void> => {
+    clearFallback(name)
     try {
       const db = await getDatabase()
       await db.delete(STORE_NAME, name)
     } catch {
-      try {
-        window.localStorage.removeItem(name)
-      } catch {
-        // Ignore storage delete errors
-      }
+      // The fallback was cleared even when IndexedDB is unavailable.
     }
   },
 }
 
-// Falls back to localStorage when IndexedDB is unavailable (restricted WebViews / test runners).
-function readFallbackQueue(): SyncQueueItem[] {
-  try {
-    const raw = window.localStorage.getItem(FALLBACK_QUEUE_KEY)
-    if (!raw) return []
-    const parsed: unknown = JSON.parse(raw)
-    return Array.isArray(parsed) ? (parsed as SyncQueueItem[]) : []
-  } catch {
-    return []
-  }
+// Serialize fallback reconciliation with normal transactions in this WebView.
+let queueTail: Promise<unknown> = Promise.resolve()
+
+// Keep a deletion marker until IDB recovers. Otherwise an older IDB copy
+// could be sent again after its replacement was acknowledged in fallback mode.
+type FallbackEntry = SyncQueueItem | { queueKey: string; removed: true }
+
+function readFallbackQueue(): FallbackEntry[] {
+  if (typeof window === 'undefined') return []
+  const raw = window.localStorage.getItem(FALLBACK_QUEUE_KEY)
+  const items = raw ? JSON.parse(raw) : []
+  if (!Array.isArray(items)) throw new Error('Invalid sync queue')
+  return items
 }
 
-function writeFallbackQueue(items: SyncQueueItem[]): void {
-  try {
-    window.localStorage.setItem(FALLBACK_QUEUE_KEY, JSON.stringify(items))
-  } catch {
-    // Ignore restricted storage errors
-  }
+interface QueueStore {
+  get: (key: string) => Promise<SyncQueueItem | undefined>
+  getAll: () => Promise<SyncQueueItem[]>
+  count?: (query: IDBKeyRange) => Promise<number>
+  put: (item: SyncQueueItem) => Promise<unknown>
+  delete: (key: string) => Promise<void>
 }
 
-export async function putSyncQueueItem(item: SyncQueueItem): Promise<void> {
-  try {
-    const db = await getDatabase()
-    await db.put(SYNC_QUEUE_STORE, item)
-  } catch {
-    const items = readFallbackQueue().filter((x) => x.queueKey !== item.queueKey)
-    items.push(item)
-    writeFallbackQueue(items)
-  }
+function withQueue<T>(operation: (store: QueueStore) => Promise<T>): Promise<T> {
+  const run = queueTail.then(async () => {
+    let fallback: FallbackEntry[] = []
+    try {
+      fallback = readFallbackQueue()
+    } catch {
+      // Some WebViews disable localStorage independently of IndexedDB.
+    }
+    try {
+      const db = await getDatabase()
+      const tx = db.transaction(SYNC_QUEUE_STORE, 'readwrite')
+      try {
+        // A failed put may have left a newer version only in localStorage.
+        for (const item of fallback) {
+          if ('removed' in item) await tx.store.delete(item.queueKey)
+          else await tx.store.put(item)
+        }
+        const result = await operation(tx.store)
+        await tx.done
+        if (fallback.length) clearFallback(FALLBACK_QUEUE_KEY)
+        return result
+      } catch (error) {
+        try { tx.abort() } catch { /* transaction already finished */ }
+        await tx.done.catch(() => {})
+        throw error
+      }
+    } catch {
+      dbPromise = null
+    }
+    const items = new Map(readFallbackQueue().map((item) => [item.queueKey, item]))
+    let dirty = false
+    const result = await operation({
+      get: async (key) => {
+        const item = items.get(key)
+        return item && !('removed' in item) ? item : undefined
+      },
+      getAll: async () => Array.from(items.values()).filter((item): item is SyncQueueItem => !('removed' in item)),
+      put: async (item) => {
+        items.set(item.queueKey, item)
+        dirty = true
+      },
+      delete: async (queueKey) => {
+        items.set(queueKey, { queueKey, removed: true })
+        dirty = true
+      },
+    })
+    if (dirty) window.localStorage.setItem(FALLBACK_QUEUE_KEY, JSON.stringify([...items.values()]))
+    return result
+  })
+  queueTail = run.catch(() => {})
+  return run
 }
 
-export async function getAllSyncQueueItems(): Promise<SyncQueueItem[]> {
-  try {
-    const db = await getDatabase()
-    const items = await db.getAll(SYNC_QUEUE_STORE)
-    return items as SyncQueueItem[]
-  } catch {
-    return readFallbackQueue()
-  }
+export function makeQueueKey(userId: string, table: SyncQueueItem['table'], id: string) {
+  return `${userId}:${table}:${id}`
 }
 
-export async function removeSyncQueueItem(queueKey: string): Promise<void> {
-  try {
-    const db = await getDatabase()
-    await db.delete(SYNC_QUEUE_STORE, queueKey)
-  } catch {
-    const items = readFallbackQueue().filter((x) => x.queueKey !== queueKey)
-    writeFallbackQueue(items)
-  }
+// Only adopt unscoped v1 records when their previous workspace owner is known.
+// Never infer their owner from a subsequent login.
+export function migrateLegacyQueue(previousOwner: string | null): Promise<void> {
+  return withQueue(async (store) => {
+    for (const item of await store.getAll()) {
+      if (item.userId) continue
+      const owner = previousOwner ?? 'unassigned'
+      const queueKey = makeQueueKey(owner, item.table, item.recordId)
+      if (!(await store.get(queueKey))) {
+        await store.put({ ...item, queueKey, userId: owner, mutationId: createId() })
+      }
+      await store.delete(item.queueKey)
+    }
+  })
 }
 
-/**
- * Atomically deletes a sync queue item only if its `updatedAt` still matches
- * the version that was just flushed, preventing data loss during rapid concurrent edits.
- */
-export async function removeSyncQueueItemIfUnchanged(
-  queueKey: string,
-  expectedUpdatedAt: string
+export function putSyncQueueItem(item: SyncQueueItem): Promise<void> {
+  return withQueue(async (store) => { await store.put(item) })
+}
+
+// Reconcile a snapshot in one transaction without replacing concurrent edits.
+export function enqueueMissingItems(items: SyncQueueItem[]): Promise<void> {
+  if (!items.length) return Promise.resolve()
+  return withQueue(async (store) => {
+    for (const item of items) {
+      if (!(await store.get(item.queueKey))) await store.put(item)
+    }
+  })
+}
+
+export function getAllSyncQueueItems(userId: string): Promise<SyncQueueItem[]> {
+  return withQueue(async (store) =>
+    (await store.getAll()).filter((item) => item.userId === userId)
+  )
+}
+
+export function getSyncQueueItem(key: string) {
+  return withQueue((store) => store.get(key))
+}
+
+// Acknowledgements and failures must both compare the exact mutation that
+// was sent. A later edit may share the same wall-clock millisecond.
+export function finishQueueAttempt(
+  sent: SyncQueueItem,
+  failure?: { message: string; permanent: boolean }
 ): Promise<boolean> {
-  try {
-    const db = await getDatabase()
-    const tx = db.transaction(SYNC_QUEUE_STORE, 'readwrite')
-    const current = (await tx.store.get(queueKey)) as SyncQueueItem | undefined
-    if (current && current.updatedAt === expectedUpdatedAt) {
-      await tx.store.delete(queueKey)
-      await tx.done
-      return true
+  return withQueue(async (store) => {
+    const item = await store.get(sent.queueKey)
+    if (item?.mutationId !== sent.mutationId) return false
+    if (!failure) {
+      await store.delete(sent.queueKey)
+    } else {
+      const retryCount = item.retryCount + 1
+      const failed = failure.permanent && retryCount >= 3 ? failure.message : undefined
+      await store.put({ ...item, retryCount, failed })
     }
-    await tx.done
-    return false
-  } catch {
-    const existing = readFallbackQueue()
-    const target = existing.find((x) => x.queueKey === queueKey)
-    if (!target || target.updatedAt !== expectedUpdatedAt) {
-      return false
-    }
-    writeFallbackQueue(existing.filter((x) => x.queueKey !== queueKey))
     return true
-  }
+  })
 }
 
-export async function clearSyncQueue(): Promise<void> {
-  try {
-    const db = await getDatabase()
-    await db.clear(SYNC_QUEUE_STORE)
-  } catch {
-    writeFallbackQueue([])
-  }
+export function getSyncQueueCount(userId: string): Promise<number> {
+  return withQueue(async (store) => {
+    if (store.count) {
+      const prefix = userId + ':'
+      return store.count(IDBKeyRange.bound(prefix, prefix + '\uffff'))
+    }
+    return (await store.getAll()).filter((item) => item.userId === userId).length
+  })
 }
 
 export async function clearAllIdbStores(): Promise<void> {
+  await queueTail
   try {
     const db = await getDatabase()
     const tx = db.transaction([STORE_NAME, SYNC_QUEUE_STORE], 'readwrite')
@@ -181,14 +255,5 @@ export async function clearAllIdbStores(): Promise<void> {
     }
   } catch {
     // Ignore storage cleanup errors in restricted environments
-  }
-}
-
-export async function getSyncQueueCount(): Promise<number> {
-  try {
-    const db = await getDatabase()
-    return await db.count(SYNC_QUEUE_STORE)
-  } catch {
-    return readFallbackQueue().length
   }
 }

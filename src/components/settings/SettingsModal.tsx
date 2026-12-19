@@ -44,7 +44,6 @@ import {
   importFromJsonBackupText,
 } from '@/lib/backup-utils'
 import { getAmbientNoiseOptions, getPriorityLabel } from '@/lib/constants'
-import { clearSyncQueue } from '@/lib/idb-storage'
 import { sendTestNotification } from '@/lib/notifications'
 import { keyboardEventToCombo, normalizeCombo } from '@/lib/shortcuts'
 import { syncEngine } from '@/lib/sync-engine'
@@ -59,7 +58,7 @@ import {
   setDesktopStartMinimized,
 } from '@/lib/tauri-runtime'
 import { ACCENT_PRESETS, getContrastForeground } from '@/lib/theme-engine'
-import { APP_VERSION, useUpdateStore } from '@/lib/update-checker'
+import { APP_VERSION, clearUpdateCache, useUpdateStore } from '@/lib/update-checker'
 import { cn } from '@/lib/utils'
 import { useFocusStore } from '@/stores/useFocusStore'
 import { useHabitsStore } from '@/stores/useHabitsStore'
@@ -1812,10 +1811,8 @@ export function SettingsModal() {
                       size="sm"
                       variant="outline"
                       onClick={() => {
-                        void clearSyncQueue().then(() => {
-                          useSyncStore.getState().setPendingCount(0)
-                          setBackupMessage(t.settings.dataTab.clearCacheDone)
-                        })
+                        clearUpdateCache()
+                        setBackupMessage(t.settings.dataTab.clearCacheDone)
                       }}
                       className="text-xs"
                     >
@@ -1887,7 +1884,8 @@ export function SettingsModal() {
                           size="sm"
                           variant="destructive"
                           onClick={() => {
-                            void syncEngine.wipeLocalWorkspace().then(() => {
+                            void syncEngine.wipeLocalWorkspace().then((wiped) => {
+                              if (!wiped) return
                               setConfirmingFullWipe(false)
                               setBackupMessage(t.settings.dataTab.wipeWorkspaceDone)
                             })

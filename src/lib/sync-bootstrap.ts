@@ -165,7 +165,7 @@ function mergeFocusSessions(
   }
 
   return Array.from(byId.values()).sort((a, b) =>
-    b.completed_at.localeCompare(a.completed_at)
+    Date.parse(b.completed_at) - Date.parse(a.completed_at)
   )
 }
 
@@ -223,17 +223,17 @@ export function bootstrapSync(): () => void {
   })
 
   syncEngine.registerAdapter({
-    isHydrated: () =>
-      useTaskStore.getState().hasHydrated &&
-      useHabitsStore.getState().hasHydrated &&
-      useFocusStore.getState().hasHydrated,
-
-    getLocalSnapshot: () => ({
-      projects: useTaskStore.getState().projects,
-      tasks: useTaskStore.getState().tasks,
-      habits: useHabitsStore.getState().habits,
-      focusSessions: useFocusStore.getState().focus_sessions,
-    }),
+    whenHydrated: async () => {
+      await Promise.all([useTaskStore, useHabitsStore, useFocusStore].map(({ persist }) =>
+        new Promise<void>((resolve) => {
+          if (persist.hasHydrated()) return resolve()
+          const unsubscribe = persist.onFinishHydration(() => {
+            unsubscribe()
+            resolve()
+          })
+        })
+      ))
+    },
 
     prepareLocalForCloudMerge: (remote) => prepareLocalSnapshotForCloud(remote),
 

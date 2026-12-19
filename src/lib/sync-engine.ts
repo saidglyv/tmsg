@@ -1,16 +1,19 @@
 import type {
   RealtimeChannel,
-  RealtimePostgresChangesPayload,
   Session,
 } from '@supabase/supabase-js'
 import { getDictionary } from '@/i18n'
 import {
   clearAllIdbStores,
-  clearSyncQueue,
+  enqueueMissingItems,
+  finishQueueAttempt,
+  idbStorage,
+  getSyncQueueItem,
+  makeQueueKey,
+  migrateLegacyQueue,
   getAllSyncQueueItems,
   getSyncQueueCount,
   putSyncQueueItem,
-  removeSyncQueueItemIfUnchanged,
 } from '@/lib/idb-storage'
 import { isSupabaseConfigured, supabase } from '@/lib/supabase'
 import {
@@ -21,7 +24,7 @@ import {
   projectToDbRow,
   taskToDbRow,
 } from '@/lib/sync-mappers'
-import { SEED_EPOCH_ISO } from '@/lib/utils'
+import { collectLocalChanges, mutation } from '@/lib/sync-reconcile'
 import { useSettingsStore } from '@/stores/useSettingsStore'
 import { useSyncStore } from '@/stores/useSyncStore'
 import type {
@@ -35,7 +38,6 @@ import type {
   FocusSession,
   Habit,
   Project,
-  SyncOperation,
   SyncQueueItem,
   SyncRowWithoutUser,
   SyncTableName,
@@ -59,8 +61,7 @@ export interface LocalSnapshot {
 }
 
 export interface SyncStoreAdapter {
-  isHydrated: () => boolean
-  getLocalSnapshot: () => LocalSnapshot
+  whenHydrated: () => Promise<void>
   prepareLocalForCloudMerge: (remote: RemoteDataset) => LocalSnapshot
   resetLocalWorkspaceForAccountSwitch: () => void
   mergeRemoteDataset: (
@@ -81,35 +82,10 @@ const TABLE_PRIORITY: Readonly<Record<SyncTableName, number>> = {
   habits: 2,
   habit_logs: 3,
   focus_sessions: 4,
+  user_settings: 5,
 }
 
 const LAST_SYNCED_USER_ID_KEY = 'tmsg-last-user-id-v1'
-
-function readLastSyncedUserId(): string | null {
-  if (typeof window === 'undefined') return null
-  try {
-    return window.localStorage.getItem(LAST_SYNCED_USER_ID_KEY)
-  } catch {
-    return null
-  }
-}
-
-function writeLastSyncedUserId(userId: string | null): void {
-  if (typeof window === 'undefined') return
-  try {
-    if (userId) {
-      window.localStorage.setItem(LAST_SYNCED_USER_ID_KEY, userId)
-    } else {
-      window.localStorage.removeItem(LAST_SYNCED_USER_ID_KEY)
-    }
-  } catch {
-    // Ignore restricted storage errors
-  }
-}
-
-function makeQueueKey(table: SyncTableName, recordId: string): string {
-  return `${table}:${recordId}`
-}
 
 function isLikelyNetworkError(err: unknown): boolean {
   if (typeof navigator !== 'undefined' && !navigator.onLine) return true
@@ -162,157 +138,178 @@ export function localizeAuthError(message: string): string {
   return message
 }
 
+function byPriority(a: SyncQueueItem, b: SyncQueueItem): number {
+  return TABLE_PRIORITY[a.table] - TABLE_PRIORITY[b.table] ||
+    Date.parse(a.updatedAt) - Date.parse(b.updatedAt)
+}
+
+async function loadRows<T>(scope: SessionScope, table: SyncTableName): Promise<T[]> {
+  const rows: T[] = []
+  if (!supabase) return rows
+  // Advance by the actual response length, even on projects with a smaller API cap.
+  while (!scope.signal.aborted) {
+    const { data, error } = await supabase.from(table).select('*')
+      .eq('user_id', scope.userId).order('id')
+      .range(rows.length, rows.length + 999).abortSignal(scope.signal)
+    if (error) throw error
+    if (!data.length) break
+    rows.push(...(data as T[]))
+  }
+  return rows
+}
+
+interface SessionScope {
+  userId: string
+  signal: AbortSignal
+  needsPull?: boolean
+}
+
 class OfflineSyncEngine {
   private adapter: SyncStoreAdapter | null = null
-  private userId: string | null = null
+  private scope: SessionScope | null = null
+  private epoch = new AbortController()
   private realtimeChannel: RealtimeChannel | null = null
-  private isFlushing = false
-  private flushScheduledTimer: number | null = null
-  private flushAgainAfterCurrent = false
-  private settingsPushTimer: number | null = null
-  private pendingSettingsPayload: { settings: CloudSettings; updatedAt: string } | null = null
-  private isSyncingFull = false
+  private inFlightFlushPromise: Promise<boolean> | null = null
+  private fullSync: Promise<void> | null = null
+  private flushTimer: number | null = null
   private initialized = false
-  private authUnsubscribe: (() => void) | null = null
+  private signingOut = false
+  private owner: string | null = null
 
   registerAdapter(adapter: SyncStoreAdapter): void {
     this.adapter = adapter
   }
 
+  private invalidate(): AbortSignal {
+    this.epoch.abort()
+    this.epoch = new AbortController()
+    this.scope = null
+    this.signingOut = false
+    this.inFlightFlushPromise = null
+    this.fullSync = null
+    if (this.flushTimer !== null) window.clearTimeout(this.flushTimer)
+    this.flushTimer = null
+    if (this.realtimeChannel && supabase) {
+      void supabase.removeChannel(this.realtimeChannel)
+      this.realtimeChannel = null
+    }
+    return this.epoch.signal
+  }
+
   init(): () => void {
-    if (this.initialized) {
-      return () => {}
-    }
+    if (this.initialized) return () => {}
     this.initialized = true
-
-    const handleOnline = () => {
-      useSyncStore.getState().setIsOnline(true)
-      if (this.userId && supabase) {
-        void this.syncNow()
-      }
+    this.owner = null
+    const state = useSyncStore.getState()
+    const online = () => {
+      state.setIsOnline(true)
+      void this.syncNow()
     }
-
-    const handleOffline = () => {
-      useSyncStore.getState().setIsOnline(false)
-      if (this.userId) {
-        useSyncStore.getState().setStatus('offline')
-      }
+    const offline = () => {
+      state.setIsOnline(false)
+      if (this.scope) state.setStatus('offline')
     }
+    window.addEventListener('online', online)
+    window.addEventListener('offline', offline)
 
-    if (typeof window !== 'undefined') {
-      window.addEventListener('online', handleOnline)
-      window.addEventListener('offline', handleOffline)
-    }
-
-    void this.refreshPendingCount()
-
-    if (!isSupabaseConfigured || !supabase) {
-      useSyncStore.getState().setAuthInitialized(true)
-      useSyncStore.getState().setStatus('local')
-      return () => {
-        if (typeof window !== 'undefined') {
-          window.removeEventListener('online', handleOnline)
-          window.removeEventListener('offline', handleOffline)
-        }
-        this.initialized = false
-      }
-    }
-
-    const client = supabase
-
-    const applySession = (session: Session | null) => {
-      const nextUserId = session?.user?.id ?? null
-      const nextEmail = session?.user?.email ?? ''
-      const metaName =
-        typeof session?.user?.user_metadata?.display_name === 'string'
-          ? session.user.user_metadata.display_name
-          : undefined
-
-      const changedUser = this.userId !== nextUserId
-      const prevPersistedUserId = readLastSyncedUserId()
-      this.userId = nextUserId
-
-      if (nextUserId) {
-        if (prevPersistedUserId && prevPersistedUserId !== nextUserId) {
-          void clearSyncQueue()
-          this.adapter?.resetLocalWorkspaceForAccountSwitch()
-        }
-        writeLastSyncedUserId(nextUserId)
-        useSyncStore.getState().setUser({
-          id: nextUserId,
-          email: nextEmail,
-          displayName: metaName,
-        })
-        if (metaName && !useSettingsStore.getState().cloud.displayName) {
-          useSettingsStore.getState().applyRemoteCloudSettings(
-            { displayName: metaName },
-            new Date(0).toISOString()
-          )
-        }
-        if (changedUser) {
-          this.subscribeRealtime(nextUserId)
-          void this.waitForHydrationAndSync()
-        }
-      } else {
-        this.unsubscribeRealtime()
-        useSyncStore.getState().setUser(null)
-      }
-    }
-
-    void client.auth
-      .getSession()
-      .then(({ data }) => {
-        applySession(data.session)
+    let unsubscribe: (() => void) | undefined
+    let disposed = false
+    if (isSupabaseConfigured && supabase) {
+      const initial = this.epoch.signal
+      const { data } = supabase.auth.onAuthStateChange((_event, session) => {
+        if (disposed || (this.signingOut && (!session || session.user.id === this.owner))) return
+        void this.applySession(session)
       })
-      .catch(() => {
-        // Keep offline/local usable even if auth check fails offline
+      unsubscribe = () => data.subscription.unsubscribe()
+      void supabase.auth.getSession().then(({ data, error }) => {
+        if (initial.aborted) return
+        if (error) throw error
+        return this.applySession(data.session)
+      }).catch((error) => {
+        if (!initial.aborted) {
+          state.setAuthInitialized(true)
+          this.reportError(error)
+        }
       })
-      .finally(() => {
-        useSyncStore.getState().setAuthInitialized(true)
-      })
-
-    const { data: authListener } = client.auth.onAuthStateChange((_event, session) => {
-      applySession(session)
-    })
-
-    this.authUnsubscribe = () => {
-      authListener.subscription.unsubscribe()
+    } else {
+      state.setAuthInitialized(true)
+      state.setStatus('local')
     }
 
     return () => {
-      if (typeof window !== 'undefined') {
-        window.removeEventListener('online', handleOnline)
-        window.removeEventListener('offline', handleOffline)
-      }
-      this.unsubscribeRealtime()
-      this.authUnsubscribe?.()
-      this.authUnsubscribe = null
-      if (this.flushScheduledTimer !== null) {
-        window.clearTimeout(this.flushScheduledTimer)
-        this.flushScheduledTimer = null
-      }
-      if (this.settingsPushTimer !== null) {
-        window.clearTimeout(this.settingsPushTimer)
-        this.settingsPushTimer = null
-      }
+      disposed = true
+      unsubscribe?.()
+      window.removeEventListener('online', online)
+      window.removeEventListener('offline', offline)
+      this.invalidate()
       this.initialized = false
     }
   }
 
-  private async waitForHydrationAndSync(): Promise<void> {
-    const start = Date.now()
-    while (this.adapter && !this.adapter.isHydrated() && Date.now() - start < 4000) {
-      await new Promise<void>((resolve) => {
-        window.setTimeout(resolve, 60)
-      })
+  private async applySession(session: Session | null): Promise<void> {
+    const state = useSyncStore.getState()
+    const userId = session?.user.id ?? null
+    const name = session?.user.user_metadata?.display_name
+    const displayName = typeof name === 'string' ? name : undefined
+    const user = userId ? { id: userId, email: session?.user.email ?? '', displayName } : null
+    if (user && this.scope?.userId === user.id) {
+      state.setUser(user)
+      return
     }
-    await this.syncNow()
+
+    const signal = this.invalidate()
+    state.setAuthInitialized(false)
+    state.setUser(null)
+    state.setPendingCount(0)
+    state.setLastError(null)
+    state.setLastSyncedAt(null)
+    try {
+      await this.adapter?.whenHydrated()
+      if (signal.aborted) return
+      // Read the old localStorage marker as well as the durable IDB copy.
+      const owner = this.owner ?? (await idbStorage.getItem(LAST_SYNCED_USER_ID_KEY) || null)
+      if (signal.aborted) return
+      this.owner = owner
+      await migrateLegacyQueue(owner)
+      if (signal.aborted) return
+      const pending = userId ? await getAllSyncQueueItems(userId) : []
+      if (signal.aborted) return
+
+      if (this.owner !== userId) {
+        useSettingsStore.getState().resetCloudSettings(displayName)
+        if (this.owner) this.adapter?.resetLocalWorkspaceForAccountSwitch()
+        this.owner = userId
+        await idbStorage.setItem(LAST_SYNCED_USER_ID_KEY, userId ?? '')
+        if (signal.aborted) return
+      }
+      if (userId) {
+        const scope = { userId, signal }
+        this.scope = scope
+        // Replay unacknowledged edits on this device even if the network is down.
+        for (const item of pending.sort(byPriority)) {
+          this.applyRow(item.table, { ...item.payload, user_id: userId }, item.recordId)
+        }
+        state.setPendingCount(pending.length)
+        state.setUser(user)
+        this.subscribeRealtime(scope)
+        void this.syncNow()
+      }
+      state.setAuthInitialized(true)
+    } catch (error) {
+      if (signal.aborted) return
+      if (this.owner && this.owner !== userId) {
+        useSettingsStore.getState().resetCloudSettings()
+        this.adapter?.resetLocalWorkspaceForAccountSwitch()
+      }
+      state.setAuthInitialized(true)
+      this.reportError(error)
+    }
   }
 
-  private async refreshPendingCount(): Promise<number> {
-    const count = await getSyncQueueCount()
-    useSyncStore.getState().setPendingCount(count)
-    return count
+  private reportError(error: unknown): void {
+    const state = useSyncStore.getState()
+    state.setLastError(extractErrorMessage(error))
+    state.setStatus(isLikelyNetworkError(error) ? 'offline' : 'error')
   }
 
   async signInWithPassword(
@@ -357,9 +354,10 @@ class OfflineSyncEngine {
   async updateProfileDisplayName(displayName: string): Promise<{ error: string | null }> {
     const trimmed = displayName.trim()
     useSettingsStore.getState().updateCloudSettings({ displayName: trimmed })
-    if (!supabase || !this.userId) {
+    if (!supabase || !this.scope) {
       return { error: null }
     }
+    const { signal } = this.scope
     const { error } = await supabase.auth.updateUser({
       data: { display_name: trimmed },
     })
@@ -367,7 +365,7 @@ class OfflineSyncEngine {
       return { error: localizeAuthError(error.message) }
     }
     const current = useSyncStore.getState().user
-    if (current) {
+    if (!signal.aborted && current) {
       useSyncStore.getState().setUser({ ...current, displayName: trimmed })
     }
     return { error: null }
@@ -375,7 +373,7 @@ class OfflineSyncEngine {
 
   async updateUserPassword(newPassword: string): Promise<{ error: string | null }> {
     const dict = getDictionary(useSettingsStore.getState().cloud.language)
-    if (!supabase || !this.userId) {
+    if (!supabase || !this.scope) {
       return { error: dict.auth.notConfigured }
     }
     if (newPassword.length < 6) {
@@ -388,143 +386,114 @@ class OfflineSyncEngine {
     return { error: null }
   }
 
-  async signOut(): Promise<void> {
-    this.unsubscribeRealtime()
-    this.userId = null
-    this.pendingSettingsPayload = null
-    writeLastSyncedUserId(null)
-    if (supabase) {
-      await supabase.auth.signOut().catch(() => {
-        // Ignore network errors when signing out locally
-      })
+  async signOut(): Promise<boolean> {
+    const scope = this.scope
+    if (!scope || !supabase || this.signingOut) return false
+    const state = useSyncStore.getState()
+    try {
+      const count = await getSyncQueueCount(scope.userId)
+      if (scope.signal.aborted) return false
+      const dict = getDictionary(useSettingsStore.getState().cloud.language)
+      if (count && !window.confirm(dict.sync.confirmSignOut)) return false
+    } catch (error) {
+      if (!scope.signal.aborted) this.reportError(error)
+      return false
     }
-    await clearSyncQueue()
-    this.adapter?.resetLocalWorkspaceForAccountSwitch()
-    useSyncStore.getState().setPendingCount(0)
-    useSyncStore.getState().setLastError(null)
-    useSyncStore.getState().setLastSyncedAt(null)
-    useSyncStore.getState().setUser(null)
-    useSyncStore.getState().setLocalOnlyMode(true)
+
+    const signal = this.invalidate()
+    this.signingOut = true
+    state.setAuthInitialized(false)
+    try {
+      const { error } = await supabase.auth.signOut({ scope: 'global' }).catch((error) => ({ error }))
+      if (signal.aborted) return false
+      if (error) {
+        // The SDK removes local credentials before attempting remote revocation
+        // with scope=local. Even this call can still return a network error.
+        const local = await supabase.auth.signOut({ scope: 'local' }).catch((error) => ({ error }))
+        if (signal.aborted) return false
+        if (local.error) {
+          const check = await supabase.auth.getSession()
+          if (signal.aborted) return false
+          if (check.error || check.data.session) throw local.error
+        }
+      }
+      state.setLocalOnlyMode(true)
+      await this.applySession(null)
+      return !this.scope && this.owner === null
+    } catch (error) {
+      if (!signal.aborted) {
+        this.signingOut = false
+        this.scope = { userId: scope.userId, signal }
+        this.subscribeRealtime(this.scope)
+        state.setAuthInitialized(true)
+        this.reportError(error)
+      }
+      return false
+    }
   }
 
-  async wipeLocalWorkspace(): Promise<void> {
-    this.unsubscribeRealtime()
-    this.userId = null
-    this.pendingSettingsPayload = null
-    if (supabase) {
-      await supabase.auth.signOut().catch(() => {
-        // Ignore network errors when wiping locally
-      })
-    }
+  async wipeLocalWorkspace(): Promise<boolean> {
+    if (this.scope && !(await this.signOut())) return false
+    const signal = this.epoch.signal
     await clearAllIdbStores()
+    if (signal.aborted) return false
     useSettingsStore.getState().resetFactorySettings()
     this.adapter?.resetLocalWorkspaceForAccountSwitch()
-    useSyncStore.getState().setPendingCount(0)
-    useSyncStore.getState().setLastError(null)
-    useSyncStore.getState().setLastSyncedAt(null)
-    useSyncStore.getState().setUser(null)
     useSyncStore.getState().setLocalOnlyMode(true)
+    return true
   }
 
   scheduleSettingsPush(settings: CloudSettings, updatedAt: string): void {
-    if (!this.userId || !supabase) return
-    this.pendingSettingsPayload = { settings, updatedAt }
-
-    if (typeof navigator !== 'undefined' && !navigator.onLine) {
-      return
-    }
-
-    if (this.settingsPushTimer !== null) {
-      window.clearTimeout(this.settingsPushTimer)
-    }
-    this.settingsPushTimer = window.setTimeout(() => {
-      this.settingsPushTimer = null
-      void this.flushPendingSettings()
-    }, 350)
-  }
-
-  private async flushPendingSettings(): Promise<void> {
-    if (!supabase || !this.userId || !this.pendingSettingsPayload) return
-    if (typeof navigator !== 'undefined' && !navigator.onLine) return
-
-    const snapshot = this.pendingSettingsPayload
-    const { error } = await supabase.from('user_settings').upsert(
-      {
-        user_id: this.userId,
-        settings: snapshot.settings,
-        updated_at: snapshot.updatedAt,
-      },
-      { onConflict: 'user_id' }
-    )
-
-    if (!error) {
-      if (this.pendingSettingsPayload?.updatedAt === snapshot.updatedAt) {
-        this.pendingSettingsPayload = null
-      }
-      useSyncStore.getState().setLastSyncedAt(new Date().toISOString())
+    if (this.scope) {
+      this.enqueue('user_settings', this.scope.userId, { settings, updated_at: updatedAt })
     }
   }
 
-  // Coalesces rapid mutations on the same record via deterministic `table:recordId` key.
-  private enqueue(
-    table: SyncTableName,
-    recordId: string,
-    operation: SyncOperation,
-    payload: SyncRowWithoutUser,
-    updatedAt: string
-  ): void {
-    if (!this.userId || !supabase) return
-
-    const queueItem: SyncQueueItem = {
-      queueKey: makeQueueKey(table, recordId),
-      table,
-      recordId,
-      operation,
-      payload,
-      updatedAt,
-      createdAt: new Date().toISOString(),
-      retryCount: 0,
-    }
-
-    void putSyncQueueItem(queueItem).then(async () => {
-      await this.refreshPendingCount()
-      if (typeof navigator !== 'undefined' && !navigator.onLine) {
-        useSyncStore.getState().setIsOnline(false)
-        useSyncStore.getState().setStatus('offline')
-        return
-      }
-      this.scheduleFlush()
-    })
+  private enqueue(table: SyncTableName, recordId: string, payload: SyncRowWithoutUser): void {
+    const scope = this.scope
+    if (!scope) return
+    const state = useSyncStore.getState()
+    state.setStatus(state.isOnline ? 'syncing' : 'offline')
+    void putSyncQueueItem(mutation(scope.userId, table, recordId, payload))
+      .then(() => getSyncQueueCount(scope.userId))
+      .then((count) => {
+        if (scope.signal.aborted) return
+        state.setPendingCount(count)
+        if (count) this.scheduleFlush(scope)
+      })
+      .catch((error) => {
+        if (!scope.signal.aborted) this.reportError(error)
+      })
   }
 
   enqueueProjectUpsert(project: Project): void {
     const row = projectToDbRow(project, null)
-    this.enqueue('projects', project.id, 'upsert', row, row.updated_at)
+    this.enqueue('projects', project.id, row)
   }
 
   enqueueProjectDelete(project: Project, deletedAt: string): void {
     const row = projectToDbRow(project, deletedAt)
-    this.enqueue('projects', project.id, 'delete', row, deletedAt)
+    this.enqueue('projects', project.id, row)
   }
 
   enqueueTaskUpsert(task: Task): void {
     const row = taskToDbRow(task, null)
-    this.enqueue('tasks', task.id, 'upsert', row, row.updated_at)
+    this.enqueue('tasks', task.id, row)
   }
 
   enqueueTaskDelete(task: Task, deletedAt: string): void {
     const row = taskToDbRow(task, deletedAt)
-    this.enqueue('tasks', task.id, 'delete', row, deletedAt)
+    this.enqueue('tasks', task.id, row)
   }
 
   enqueueHabitUpsert(habit: Habit): void {
     const row = habitToDbRow(habit, null)
-    this.enqueue('habits', habit.id, 'upsert', row, row.updated_at)
+    this.enqueue('habits', habit.id, row)
   }
 
   enqueueHabitDelete(habit: Habit, deletedAt: string): void {
     const row = habitToDbRow(habit, deletedAt)
-    this.enqueue('habits', habit.id, 'delete', row, deletedAt)
+    this.enqueue('habits', habit.id, row)
   }
 
   enqueueHabitLogUpsert(
@@ -535,495 +504,214 @@ class OfflineSyncEngine {
   ): void {
     const deletedAt = count <= 0 ? updatedAt : null
     const row = habitLogToDbRow(habitId, logDate, count, updatedAt, deletedAt)
-    this.enqueue(
-      'habit_logs',
-      makeHabitLogId(habitId, logDate),
-      deletedAt ? 'delete' : 'upsert',
-      row,
-      updatedAt
-    )
+    this.enqueue('habit_logs', makeHabitLogId(habitId, logDate), row)
   }
 
   enqueueFocusSessionUpsert(session: FocusSession): void {
     const row = focusSessionToDbRow(session, null)
-    this.enqueue('focus_sessions', session.id, 'upsert', row, row.updated_at)
+    this.enqueue('focus_sessions', session.id, row)
   }
 
   enqueueFocusSessionDelete(session: FocusSession, deletedAt: string): void {
     const row = focusSessionToDbRow(session, deletedAt)
-    this.enqueue('focus_sessions', session.id, 'delete', row, deletedAt)
+    this.enqueue('focus_sessions', session.id, row)
   }
 
-  private scheduleFlush(delayMs = 250): void {
-    if (this.flushScheduledTimer !== null) {
-      window.clearTimeout(this.flushScheduledTimer)
-    }
-    this.flushScheduledTimer = window.setTimeout(() => {
-      this.flushScheduledTimer = null
-      void this.flushQueue()
-    }, delayMs)
-  }
-
-  async flushQueue(): Promise<boolean> {
-    if (!supabase || !this.userId) return false
-
-    if (typeof navigator !== 'undefined' && !navigator.onLine) {
-      useSyncStore.getState().setIsOnline(false)
-      useSyncStore.getState().setStatus('offline')
-      return false
-    }
-
-    if (this.isFlushing) {
-      this.flushAgainAfterCurrent = true
-      return true
-    }
-
-    this.isFlushing = true
-    const store = useSyncStore.getState()
-
-    try {
-      await this.flushPendingSettings()
-
-      const items = await getAllSyncQueueItems()
-      if (items.length === 0) {
-        store.setPendingCount(0)
-        if (store.status !== 'syncing') {
-          store.setStatus('synced')
-        }
-        return true
-      }
-
-      store.setStatus('syncing')
-      store.setLastError(null)
-
-      const sorted = [...items].sort((a, b) => {
-        const tableDiff = TABLE_PRIORITY[a.table] - TABLE_PRIORITY[b.table]
-        if (tableDiff !== 0) return tableDiff
-        return a.updatedAt.localeCompare(b.updatedAt)
-      })
-
-      for (const item of sorted) {
-        const rowWithUser: Record<string, unknown> = {
-          ...item.payload,
-          user_id: this.userId,
-        }
-
-        const { error } = await supabase
-          .from(item.table)
-          .upsert(rowWithUser, { onConflict: 'user_id,id' })
-
-        if (error) {
-          if (isLikelyNetworkError(error)) {
-            useSyncStore.getState().setStatus('offline')
-            useSyncStore.getState().setLastError(
-              getDictionary(useSettingsStore.getState().cloud.language).auth.networkError
-            )
-            return false
-          }
-
-          await putSyncQueueItem({
-            ...item,
-            retryCount: item.retryCount + 1,
-          })
-          useSyncStore.getState().setStatus('error')
-          useSyncStore.getState().setLastError(error.message)
-          return false
-        }
-
-        await removeSyncQueueItemIfUnchanged(item.queueKey, item.updatedAt)
-        await this.refreshPendingCount()
-      }
-
-      const remaining = await this.refreshPendingCount()
-      if (remaining === 0) {
-        useSyncStore.getState().setStatus('synced')
-        useSyncStore.getState().setLastSyncedAt(new Date().toISOString())
-        useSyncStore.getState().setLastError(null)
-      }
-      return true
-    } catch (err) {
-      if (isLikelyNetworkError(err)) {
-        useSyncStore.getState().setStatus('offline')
-        useSyncStore.getState().setLastError(
-          getDictionary(useSettingsStore.getState().cloud.language).auth.networkError
-        )
-      } else {
-        useSyncStore.getState().setStatus('error')
-        useSyncStore.getState().setLastError(extractErrorMessage(err))
-      }
-      return false
-    } finally {
-      this.isFlushing = false
-      if (this.flushAgainAfterCurrent) {
-        this.flushAgainAfterCurrent = false
-        this.scheduleFlush(100)
-      }
-    }
-  }
-
-  // Flushes local pending mutations first so unsent offline edits win over stale remote state.
-  async syncNow(): Promise<void> {
-    if (!supabase || !this.userId || !this.adapter) return
-    if (this.isSyncingFull) return
-
-    if (typeof navigator !== 'undefined' && !navigator.onLine) {
-      useSyncStore.getState().setIsOnline(false)
-      useSyncStore.getState().setStatus('offline')
-      return
-    }
-
-    this.isSyncingFull = true
-    useSyncStore.getState().setStatus('syncing')
-    useSyncStore.getState().setLastError(null)
-
-    try {
-      const flushed = await this.flushQueue()
-      if (!flushed) return
-
-      const [
-        projectsRes,
-        tasksRes,
-        habitsRes,
-        habitLogsRes,
-        sessionsRes,
-        userSettingsRes,
-      ] = await Promise.all([
-        supabase.from('projects').select('*').eq('user_id', this.userId),
-        supabase.from('tasks').select('*').eq('user_id', this.userId),
-        supabase.from('habits').select('*').eq('user_id', this.userId),
-        supabase.from('habit_logs').select('*').eq('user_id', this.userId),
-        supabase.from('focus_sessions').select('*').eq('user_id', this.userId),
-        supabase
-          .from('user_settings')
-          .select('*')
-          .eq('user_id', this.userId)
-          .maybeSingle(),
-      ])
-
-      const firstError =
-        projectsRes.error ??
-        tasksRes.error ??
-        habitsRes.error ??
-        habitLogsRes.error ??
-        sessionsRes.error ??
-        userSettingsRes.error
-
-      if (firstError) {
-        if (isLikelyNetworkError(firstError)) {
-          useSyncStore.getState().setStatus('offline')
-        } else {
-          useSyncStore.getState().setStatus('error')
-          useSyncStore.getState().setLastError(firstError.message)
-        }
+  private scheduleFlush(scope: SessionScope, delay = 250): void {
+    if (scope.signal.aborted || !useSyncStore.getState().isOnline) return
+    if (this.flushTimer !== null) window.clearTimeout(this.flushTimer)
+    this.flushTimer = window.setTimeout(() => {
+      this.flushTimer = null
+      if (scope.signal.aborted) return
+      if (this.fullSync) {
+        this.scheduleFlush(scope, delay)
         return
       }
+      if (scope.needsPull) void this.syncNow()
+      else void this.flushQueue()
+    }, delay)
+  }
 
-      const remote: RemoteDataset = {
-        projects: (projectsRes.data ?? []) as DbProjectRow[],
-        tasks: (tasksRes.data ?? []) as DbTaskRow[],
-        habits: (habitsRes.data ?? []) as DbHabitRow[],
-        habitLogs: (habitLogsRes.data ?? []) as DbHabitLogRow[],
-        focusSessions: (sessionsRes.data ?? []) as DbFocusSessionRow[],
-        userSettings: (userSettingsRes.data as DbUserSettingsRow | null) ?? null,
-      }
+  flushQueue(): Promise<boolean> {
+    const scope = this.scope
+    if (!scope || !useSyncStore.getState().isOnline) return Promise.resolve(false)
+    if (this.inFlightFlushPromise) return this.inFlightFlushPromise
+    if (this.flushTimer !== null) window.clearTimeout(this.flushTimer)
+    this.flushTimer = null
+    const flight = this.sendQueuedChanges(scope).catch((error) => {
+      if (!scope.signal.aborted) this.reportError(error)
+      return false
+    }).then((success) => {
+      if (scope.signal.aborted) return false
+      this.inFlightFlushPromise = null
+      if (success && scope.needsPull && !this.fullSync) void this.syncNow()
+      return success
+    })
+    this.inFlightFlushPromise = flight
+    return flight
+  }
 
-      // Sync user_settings two-way
-      const settingsState = useSettingsStore.getState()
-      const localSettingsUpdatedAt = settingsState.cloudUpdatedAt
-      if (remote.userSettings) {
-        if (!localSettingsUpdatedAt || remote.userSettings.updated_at >= localSettingsUpdatedAt) {
-          this.adapter.applyRemoteSettings(remote.userSettings)
-        } else {
-          await supabase.from('user_settings').upsert(
-            {
-              user_id: this.userId,
-              settings: settingsState.cloud,
-              updated_at: localSettingsUpdatedAt,
-            },
-            { onConflict: 'user_id' }
-          )
-        }
-      } else {
-        const seedUpdated = localSettingsUpdatedAt ?? new Date().toISOString()
-        await supabase.from('user_settings').upsert(
-          {
-            user_id: this.userId,
-            settings: settingsState.cloud,
-            updated_at: seedUpdated,
-          },
-          { onConflict: 'user_id' }
-        )
-      }
-
-      const pendingItems = await getAllSyncQueueItems()
-      const pendingKeys = new Set(pendingItems.map((i) => i.queueKey))
-
-      const localBeforeMerge = this.adapter.prepareLocalForCloudMerge(remote)
-      const toPush: SyncQueueItem[] = []
-      const nowIso = new Date().toISOString()
-
-      const remoteProjectMap = new Map(remote.projects.map((r) => [r.id, r]))
-      for (const project of localBeforeMerge.projects) {
-        const rem = remoteProjectMap.get(project.id)
-        const rawUpdated = project.updated_at ?? project.created_at ?? nowIso
-        const localUpdated = rawUpdated === SEED_EPOCH_ISO ? nowIso : rawUpdated
-        if (!rem || (!rem.deleted_at && rawUpdated > rem.updated_at)) {
-          const normalizedProj =
-            rawUpdated === SEED_EPOCH_ISO
-              ? { ...project, created_at: nowIso, updated_at: nowIso }
-              : project
-          const row = projectToDbRow(normalizedProj, null)
-          toPush.push({
-            queueKey: makeQueueKey('projects', project.id),
-            table: 'projects',
-            recordId: project.id,
-            operation: 'upsert',
-            payload: row,
-            updatedAt: localUpdated,
-            createdAt: nowIso,
-            retryCount: 0,
-          })
-        }
-      }
-
-      const remoteTaskMap = new Map(remote.tasks.map((r) => [r.id, r]))
-      for (const task of localBeforeMerge.tasks) {
-        const rem = remoteTaskMap.get(task.id)
-        if (!rem || (!rem.deleted_at && task.updated_at > rem.updated_at)) {
-          const normalizedTask =
-            task.updated_at === SEED_EPOCH_ISO
-              ? { ...task, created_at: nowIso, updated_at: nowIso }
-              : task
-          const row = taskToDbRow(normalizedTask, null)
-          toPush.push({
-            queueKey: makeQueueKey('tasks', task.id),
-            table: 'tasks',
-            recordId: task.id,
-            operation: 'upsert',
-            payload: row,
-            updatedAt: row.updated_at,
-            createdAt: nowIso,
-            retryCount: 0,
-          })
-        }
-      }
-
-      const remoteHabitMap = new Map(remote.habits.map((r) => [r.id, r]))
-      const remoteLogMap = new Map(remote.habitLogs.map((r) => [r.id, r]))
-      for (const habit of localBeforeMerge.habits) {
-        const rem = remoteHabitMap.get(habit.id)
-        const rawUpdated = habit.updated_at ?? habit.created_at
-        const effectiveUpdated = rawUpdated === SEED_EPOCH_ISO ? nowIso : rawUpdated
-        if (!rem || (!rem.deleted_at && rawUpdated > rem.updated_at)) {
-          const normalizedHabit =
-            rawUpdated === SEED_EPOCH_ISO
-              ? { ...habit, created_at: nowIso, updated_at: nowIso }
-              : habit
-          const row = habitToDbRow(normalizedHabit, null)
-          toPush.push({
-            queueKey: makeQueueKey('habits', habit.id),
-            table: 'habits',
-            recordId: habit.id,
-            operation: 'upsert',
-            payload: row,
-            updatedAt: row.updated_at,
-            createdAt: nowIso,
-            retryCount: 0,
-          })
-        }
-
-        if (!rem?.deleted_at) {
-          for (const [logDate, count] of Object.entries(habit.logs)) {
-            if (count <= 0) continue
-            const logId = makeHabitLogId(habit.id, logDate)
-            const remLog = remoteLogMap.get(logId)
-            if (
-              !remLog ||
-              (!remLog.deleted_at &&
-                remLog.count !== count &&
-                rawUpdated > remLog.updated_at)
-            ) {
-              const row = habitLogToDbRow(habit.id, logDate, count, effectiveUpdated, null)
-              toPush.push({
-                queueKey: makeQueueKey('habit_logs', logId),
-                table: 'habit_logs',
-                recordId: logId,
-                operation: 'upsert',
-                payload: row,
-                updatedAt: row.updated_at,
-                createdAt: nowIso,
-                retryCount: 0,
-              })
-            }
+  private async sendQueuedChanges(scope: SessionScope): Promise<boolean> {
+    if (!supabase) return false
+    const { userId, signal } = scope
+    const items = await getAllSyncQueueItems(userId)
+    if (signal.aborted) return false
+    const state = useSyncStore.getState()
+    state.setPendingCount(items.length)
+    if (items.length) state.setStatus('syncing')
+    let failure: unknown
+    for (const item of items.sort(byPriority)) {
+      if (signal.aborted) return false
+      if (item.failed) continue
+      const onConflict = item.table === 'user_settings' ? 'user_id' : 'user_id,id'
+      try {
+        const { error, status, data } = await supabase.from(item.table)
+          .upsert({ ...item.payload, user_id: userId }, { onConflict })
+          .select('updated_at')
+          .abortSignal(signal)
+        if (signal.aborted) return false
+        if (error) {
+          const permanent = status >= 400 && status < 500 && ![401, 408, 429].includes(status)
+          if (await finishQueueAttempt(item, { message: error.message, permanent })) {
+            failure = error
           }
+          if (!permanent) break
+          continue
         }
+        // BEFORE UPDATE returns NULL for a stale write. Pull the winning row.
+        if (data?.length === 0) scope.needsPull = true
+        await finishQueueAttempt(item)
+      } catch (error) {
+        if (signal.aborted) return false
+        await finishQueueAttempt(item, { message: extractErrorMessage(error), permanent: false })
+        failure = error
+        break
       }
-
-      const remoteSessionMap = new Map(remote.focusSessions.map((r) => [r.id, r]))
-      for (const session of localBeforeMerge.focusSessions) {
-        const rem = remoteSessionMap.get(session.id)
-        const localUpdated = session.updated_at ?? session.completed_at
-        if (!rem || (!rem.deleted_at && localUpdated > rem.updated_at)) {
-          const row = focusSessionToDbRow(session, null)
-          toPush.push({
-            queueKey: makeQueueKey('focus_sessions', session.id),
-            table: 'focus_sessions',
-            recordId: session.id,
-            operation: 'upsert',
-            payload: row,
-            updatedAt: row.updated_at,
-            createdAt: nowIso,
-            retryCount: 0,
-          })
-        }
-      }
-
-      this.adapter.mergeRemoteDataset(remote, pendingKeys)
-
-      if (toPush.length > 0) {
-        for (const item of toPush) {
-          await putSyncQueueItem(item)
-        }
-        await this.refreshPendingCount()
-        await this.flushQueue()
-      } else {
-        useSyncStore.getState().setStatus('synced')
-        useSyncStore.getState().setLastSyncedAt(new Date().toISOString())
-      }
-    } catch (err) {
-      if (isLikelyNetworkError(err)) {
-        useSyncStore.getState().setStatus('offline')
-      } else {
-        useSyncStore.getState().setStatus('error')
-        useSyncStore.getState().setLastError(extractErrorMessage(err))
-      }
-    } finally {
-      this.isSyncingFull = false
     }
+    if (signal.aborted) return false
+    const remaining = await getAllSyncQueueItems(userId)
+    if (signal.aborted) return false
+    state.setPendingCount(remaining.length)
+    const failed = remaining.find((item) => item.failed)
+    if (failure || failed) this.reportError(failure ?? { message: failed?.failed })
+    const retryable = remaining.some((item) => !item.failed)
+    if (retryable) {
+      this.scheduleFlush(scope, failure ? 3000 : 250)
+    }
+    if (!remaining.length && !this.fullSync && !scope.needsPull) this.markSynced()
+    return !failure || !retryable
   }
 
-  private unsubscribeRealtime(): void {
-    if (this.realtimeChannel && supabase) {
-      void supabase.removeChannel(this.realtimeChannel)
-      this.realtimeChannel = null
-    }
+  private markSynced(): void {
+    const state = useSyncStore.getState()
+    if (state.pendingCount || !state.isOnline) return
+    state.setLastSyncedAt(new Date().toISOString())
+    state.setLastError(null)
+    state.setStatus('synced')
   }
 
-  private subscribeRealtime(userId: string): void {
+  syncNow(): Promise<void> {
+    const scope = this.scope
+    if (!scope || !useSyncStore.getState().isOnline) return Promise.resolve()
+    if (this.fullSync) return this.fullSync
+    const sync = this.synchronize(scope).catch((error) => {
+      if (!scope.signal.aborted) this.reportError(error)
+    }).finally(() => {
+      if (scope.signal.aborted) return
+      this.fullSync = null
+    })
+    this.fullSync = sync
+    return sync
+  }
+
+  private async synchronize(scope: SessionScope): Promise<void> {
+    if (!supabase || !this.adapter) return
+    const { userId, signal } = scope
+    const state = useSyncStore.getState()
+    state.setStatus('syncing')
+    scope.needsPull = true
+    if (!(await this.flushQueue()) || signal.aborted) return
+
+    const [projects, tasks, habits, habitLogs, focusSessions, settings] = await Promise.all([
+      loadRows<DbProjectRow>(scope, 'projects'),
+      loadRows<DbTaskRow>(scope, 'tasks'),
+      loadRows<DbHabitRow>(scope, 'habits'),
+      loadRows<DbHabitLogRow>(scope, 'habit_logs'),
+      loadRows<DbFocusSessionRow>(scope, 'focus_sessions'),
+      supabase.from('user_settings').select('*').eq('user_id', userId)
+        .abortSignal(signal).maybeSingle(),
+    ])
+    if (signal.aborted) return
+    if (settings.error) throw settings.error
+    const remote: RemoteDataset = {
+      projects, tasks, habits, habitLogs, focusSessions, userSettings: settings.data,
+    }
+    const queued = await getAllSyncQueueItems(userId)
+    if (signal.aborted) return
+    const pending = new Set(queued.map((item) => `${item.table}:${item.recordId}`))
+    const local = this.adapter.prepareLocalForCloudMerge(remote)
+    const changes = collectLocalChanges(userId, local, remote)
+    if (!pending.has(`user_settings:${userId}`)) {
+      const { cloud, cloudUpdatedAt } = useSettingsStore.getState()
+      const row = remote.userSettings
+      if (row && (!cloudUpdatedAt || Date.parse(row.updated_at) >= Date.parse(cloudUpdatedAt))) {
+        this.adapter.applyRemoteSettings(row)
+      } else {
+        changes.push(mutation(userId, 'user_settings', userId, {
+          settings: cloud, updated_at: cloudUpdatedAt ?? new Date().toISOString(),
+        }))
+      }
+    }
+    this.adapter.mergeRemoteDataset(remote, pending)
+    await enqueueMissingItems(changes)
+    if (signal.aborted) return
+    scope.needsPull = false
+    if (!(await this.flushQueue()) || signal.aborted) return
+    if (scope.needsPull) this.scheduleFlush(scope)
+    else this.markSynced()
+  }
+
+  private subscribeRealtime(scope: SessionScope): void {
     if (!supabase) return
-    this.unsubscribeRealtime()
-
+    const { userId, signal } = scope
+    const channel = supabase.channel(`tmsg-sync-${userId}`)
     const filter = `user_id=eq.${userId}`
-    const channel = supabase
-      .channel(`tmsg-sync-${userId}`)
-      .on(
-        'postgres_changes',
-        { event: '*', schema: 'public', table: 'projects', filter },
-        (payload: RealtimePostgresChangesPayload<DbProjectRow>) => {
-          void this.handleRealtimeChange('projects', payload)
-        }
-      )
-      .on(
-        'postgres_changes',
-        { event: '*', schema: 'public', table: 'tasks', filter },
-        (payload: RealtimePostgresChangesPayload<DbTaskRow>) => {
-          void this.handleRealtimeChange('tasks', payload)
-        }
-      )
-      .on(
-        'postgres_changes',
-        { event: '*', schema: 'public', table: 'habits', filter },
-        (payload: RealtimePostgresChangesPayload<DbHabitRow>) => {
-          void this.handleRealtimeChange('habits', payload)
-        }
-      )
-      .on(
-        'postgres_changes',
-        { event: '*', schema: 'public', table: 'habit_logs', filter },
-        (payload: RealtimePostgresChangesPayload<DbHabitLogRow>) => {
-          void this.handleRealtimeChange('habit_logs', payload)
-        }
-      )
-      .on(
-        'postgres_changes',
-        { event: '*', schema: 'public', table: 'focus_sessions', filter },
-        (payload: RealtimePostgresChangesPayload<DbFocusSessionRow>) => {
-          void this.handleRealtimeChange('focus_sessions', payload)
-        }
-      )
-      .on(
-        'postgres_changes',
-        { event: '*', schema: 'public', table: 'user_settings', filter },
-        (payload: RealtimePostgresChangesPayload<DbUserSettingsRow>) => {
-          if (payload.eventType !== 'DELETE' && 'user_id' in payload.new) {
-            this.adapter?.applyRemoteSettings(payload.new as DbUserSettingsRow)
-          }
-        }
-      )
-      .subscribe((status) => {
-        if (status === 'SUBSCRIBED' && useSyncStore.getState().isOnline) {
-          if (useSyncStore.getState().pendingCount === 0 && !this.isSyncingFull) {
-            useSyncStore.getState().setStatus('synced')
-          }
-        }
+    for (const table of Object.keys(TABLE_PRIORITY) as SyncTableName[]) {
+      channel.on('postgres_changes', { event: '*', schema: 'public', table, filter }, (event) => {
+        if (signal.aborted) return
+        const removed = event.eventType === 'DELETE'
+        const row = removed ? event.old : event.new
+        if (!('user_id' in row) || row.user_id !== userId) return
+        const id = table === 'user_settings' ? userId : 'id' in row ? row.id : null
+        if (typeof id !== 'string') return
+        void getSyncQueueItem(makeQueueKey(userId, table, id)).then((pending) => {
+          if (signal.aborted || pending) return
+          this.applyRow(table, removed ? null : row, id)
+        }).catch((error) => {
+          if (!signal.aborted) this.reportError(error)
+        })
       })
-
-    this.realtimeChannel = channel
+    }
+    // SUBSCRIBED only confirms transport connectivity.
+    this.realtimeChannel = channel.subscribe()
   }
 
-  private async handleRealtimeChange<T extends { id: string; updated_at?: string }>(
-    table: SyncTableName,
-    payload: RealtimePostgresChangesPayload<T>
-  ): Promise<void> {
-    if (!this.adapter) return
-
-    const isDeleteEvent = payload.eventType === 'DELETE'
-    const newRecord =
-      !isDeleteEvent && 'id' in payload.new ? (payload.new as T) : null
-    const oldRecord = 'id' in payload.old ? (payload.old as Partial<T>) : null
-    const recordId = newRecord?.id ?? oldRecord?.id
-
-    if (!recordId) return
-
-    const pendingItems = await getAllSyncQueueItems()
-    const pendingItem = pendingItems.find(
-      (item) => item.queueKey === makeQueueKey(table, recordId)
-    )
-    if (pendingItem && newRecord?.updated_at && pendingItem.updatedAt > newRecord.updated_at) {
-      return
-    }
-
+  private applyRow(table: SyncTableName, row: unknown, id: string): void {
+    const adapter = this.adapter
+    if (!adapter) return
     switch (table) {
       case 'projects':
-        this.adapter.applyRemoteProject(
-          newRecord as DbProjectRow | null,
-          isDeleteEvent ? recordId : undefined
-        )
-        break
+        return adapter.applyRemoteProject(row as DbProjectRow | null, id)
       case 'tasks':
-        this.adapter.applyRemoteTask(
-          newRecord as DbTaskRow | null,
-          isDeleteEvent ? recordId : undefined
-        )
-        break
+        return adapter.applyRemoteTask(row as DbTaskRow | null, id)
       case 'habits':
-        this.adapter.applyRemoteHabit(
-          newRecord as DbHabitRow | null,
-          isDeleteEvent ? recordId : undefined
-        )
-        break
+        return adapter.applyRemoteHabit(row as DbHabitRow | null, id)
       case 'habit_logs':
-        this.adapter.applyRemoteHabitLog(
-          newRecord as DbHabitLogRow | null,
-          isDeleteEvent ? recordId : undefined
-        )
-        break
+        return adapter.applyRemoteHabitLog(row as DbHabitLogRow | null, id)
       case 'focus_sessions':
-        this.adapter.applyRemoteFocusSession(
-          newRecord as DbFocusSessionRow | null,
-          isDeleteEvent ? recordId : undefined
-        )
-        break
+        return adapter.applyRemoteFocusSession(row as DbFocusSessionRow | null, id)
+      case 'user_settings':
+        if (row) adapter.applyRemoteSettings(row as DbUserSettingsRow)
     }
   }
 }

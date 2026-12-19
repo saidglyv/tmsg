@@ -256,6 +256,7 @@ export type SyncTableName =
   | 'habits'
   | 'habit_logs'
   | 'focus_sessions'
+  | 'user_settings'
 
 export type SyncOperation = 'upsert' | 'delete'
 
@@ -354,9 +355,13 @@ export type SyncRowWithoutUser =
   | Omit<DbHabitRow, 'user_id'>
   | Omit<DbHabitLogRow, 'user_id'>
   | Omit<DbFocusSessionRow, 'user_id'>
+  | Pick<DbUserSettingsRow, 'settings' | 'updated_at'>
 
 export interface SyncQueueItem {
-  queueKey: string // `${table}:${recordId}`
+  queueKey: string // `${userId}:${table}:${recordId}`
+  userId: string
+  mutationId: string
+  failed?: string
   table: SyncTableName
   recordId: string
   operation: SyncOperation

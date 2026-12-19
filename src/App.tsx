@@ -110,7 +110,7 @@ export function App() {
 
   const startupAppliedRef = useRef(false)
   useEffect(() => {
-    if (!hasHydrated || startupAppliedRef.current) return
+    if (!authInitialized || !hasHydrated || startupAppliedRef.current) return
     startupAppliedRef.current = true
     const { startupView, enabledModules, autoRolloverOverdue } =
       useSettingsStore.getState().cloud
@@ -133,7 +133,7 @@ export function App() {
     if (autoRolloverOverdue) {
       rolloverOverdueTasks()
     }
-  }, [hasHydrated, setActiveView, setTaskLayoutMode, setActiveSection, rolloverOverdueTasks])
+  }, [authInitialized, hasHydrated, setActiveView, setTaskLayoutMode, setActiveSection, rolloverOverdueTasks])
 
   useEffect(() => {
     if (activeSection === 'tasks') return
@@ -166,12 +166,12 @@ export function App() {
   )
 
   useEffect(() => {
-    if (!isTimerRunning) return
+    if (!authInitialized || !isTimerRunning) return
     const interval = window.setInterval(() => {
       tickTimer(linkedTaskTitle)
     }, 500)
     return () => window.clearInterval(interval)
-  }, [isTimerRunning, linkedTaskTitle, tickTimer])
+  }, [authInitialized, isTimerRunning, linkedTaskTitle, tickTimer])
 
   useEffect(() => {
     if (isTimerRunning) {
@@ -231,11 +231,12 @@ export function App() {
   }, [isAuthScreenVisible, focusQuickAddInput])
 
   useEffect(() => {
+    if (isAuthScreenVisible) return
     if (isTauriRuntime()) {
       void ensureNotificationPermission()
     }
     return startTaskReminderScheduler(() => useTaskStore.getState().tasks)
-  }, [])
+  }, [isAuthScreenVisible, user?.id])
 
   const selectedTask = useMemo(
     () => tasks.find((item) => item.id === selectedTaskId) ?? null,
@@ -606,7 +607,7 @@ export function App() {
         <MobileBottomNav />
         <MobileQuickAddSheet />
         <GlobalSearchModal onRequestQuickAdd={focusQuickAddInput} />
-        <SettingsModal />
+        <SettingsModal key={user?.id ?? 'local'} />
         <GlobalContextMenu />
         <UndoToast />
       </div>

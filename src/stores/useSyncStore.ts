@@ -60,7 +60,7 @@ export const useSyncStore = create<SyncStoreState>()((set) => ({
   authInitialized: !isSupabaseConfigured,
   localOnlyMode: readLocalOnlyMode(),
   showAuthModal: false,
-  status: isSupabaseConfigured ? (getInitialOnline() ? 'synced' : 'offline') : 'local',
+  status: 'local',
   isOnline: getInitialOnline(),
   pendingCount: 0,
   lastSyncedAt: null,

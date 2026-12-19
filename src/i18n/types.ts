@@ -98,6 +98,7 @@ export interface Translations {
     syncNow: string
     signIn: string
     signOut: string
+    confirmSignOut: string
     neverSynced: string
     updatedAt: string
     pendingQueue: string
