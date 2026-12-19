@@ -168,5 +168,11 @@ describe('sync-mappers', () => {
     })
     expect(hydratedSession.mode).toBe('focus')
     expect(hydratedSession.date).toBe('2026-05-13')
+
+    const deletion = { deleted_at: deletedAt, updated_at: deletedAt }
+    expect(habitToDbRow(habit, deletedAt)).toMatchObject(deletion)
+    expect(habitLogToDbRow(habit.id, '2026-05-13', 0, habit.updated_at!, deletedAt))
+      .toMatchObject(deletion)
+    expect(focusSessionToDbRow(session, deletedAt)).toMatchObject(deletion)
   })
 })
