@@ -399,7 +399,7 @@ export const useFocusStore = create<FocusStoreState>()(
               if (s.id !== session.id) return s
               const localUpdated = s.updated_at ?? s.completed_at
               const remoteUpdated = session.updated_at ?? session.completed_at
-              if (localUpdated > remoteUpdated) return s
+              if (Date.parse(localUpdated) > Date.parse(remoteUpdated)) return s
               return session
             }),
           }

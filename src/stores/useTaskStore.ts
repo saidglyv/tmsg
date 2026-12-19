@@ -324,22 +324,16 @@ function buildNextRecurringTask(completedTask: Task, existingTasks: Task[], now:
     completedTask.recurrence
   )
 
-  const duplicateExists = existingTasks.some(
-    (t) =>
-      !t.is_completed &&
-      t.id !== completedTask.id &&
-      t.title === completedTask.title &&
-      t.project_id === completedTask.project_id &&
-      t.recurrence === completedTask.recurrence &&
-      t.due_date === nextDueDate
-  )
-  if (duplicateExists) return null
+  // The first task is the series root. Its id survives backups and subsequent occurrences.
+  const rootId = /^repeat:(.+):\d{4}-\d{2}-\d{2}$/.exec(completedTask.id)?.[1] ?? completedTask.id
+  const occurrenceId = `repeat:${rootId}:${nextDueDate}`
+  if (existingTasks.some((task) => task.id === occurrenceId)) return null
 
   const minOrder =
     existingTasks.length > 0 ? Math.min(...existingTasks.map((t) => t.order)) - 1 : 0
 
   return {
-    id: createId(),
+    id: occurrenceId,
     project_id: completedTask.project_id,
     title: completedTask.title,
     description_md: completedTask.description_md,
@@ -352,8 +346,8 @@ function buildNextRecurringTask(completedTask: Task, existingTasks: Task[], now:
     is_completed: false,
     completed_at: null,
     recurrence: completedTask.recurrence,
-    subtasks: completedTask.subtasks.map((sub) => ({
-      id: createId(),
+    subtasks: completedTask.subtasks.map((sub, index) => ({
+      id: `${occurrenceId}:${index}`,
       title: sub.title,
       is_completed: false,
     })),
@@ -362,6 +356,14 @@ function buildNextRecurringTask(completedTask: Task, existingTasks: Task[], now:
     order: minOrder,
     created_at: now,
     updated_at: now,
+  }
+}
+
+function clearMissingDefaultProject(projects: Project[]) {
+  const settings = useSettingsStore.getState()
+  const id = settings.cloud.defaultProjectId
+  if (id && !projects.some((p) => p.id === id)) {
+    settings.updateCloudSettings({ defaultProjectId: null })
   }
 }
 
@@ -1097,6 +1099,7 @@ export const useTaskStore = create<TaskStoreState>()(
               ? { type: 'smart', id: 'inbox' }
               : state.activeView,
         }))
+        clearMissingDefaultProject(get().projects)
         if (targetProject) {
           syncEngine.enqueueProjectDelete(targetProject, now)
         }
@@ -1120,6 +1123,7 @@ export const useTaskStore = create<TaskStoreState>()(
             selectedTaskId: normalizedIncomingTasks[0]?.id ?? null,
           })
 
+          clearMissingDefaultProject(incomingProjects)
           for (const p of oldProjects) {
             if (!nextProjIds.has(p.id)) syncEngine.enqueueProjectDelete(p, now)
           }
@@ -1202,7 +1206,7 @@ export const useTaskStore = create<TaskStoreState>()(
           return {
             projects: state.projects.map((p) => {
               if (p.id !== project.id) return p
-              if (p.updated_at && project.updated_at && p.updated_at > project.updated_at) {
+              if (p.updated_at && project.updated_at && Date.parse(p.updated_at) > Date.parse(project.updated_at)) {
                 return p
               }
               return project
@@ -1210,7 +1214,7 @@ export const useTaskStore = create<TaskStoreState>()(
           }
         }),
 
-      removeRemoteProject: (id) =>
+      removeRemoteProject: (id) => {
         set((state) => ({
           projects: state.projects.filter((p) => p.id !== id),
           tasks: state.tasks.map((t) =>
@@ -1220,7 +1224,9 @@ export const useTaskStore = create<TaskStoreState>()(
             state.activeView.type === 'project' && state.activeView.id === id
               ? { type: 'smart', id: 'inbox' }
               : state.activeView,
-        })),
+        }))
+        clearMissingDefaultProject(get().projects)
+      },
 
       upsertRemoteTask: (rawTask) => {
         const task = normalizeHydratedTask(rawTask)
@@ -1232,7 +1238,7 @@ export const useTaskStore = create<TaskStoreState>()(
           return {
             tasks: state.tasks.map((t) => {
               if (t.id !== task.id) return t
-              if (t.updated_at > task.updated_at) return t
+              if (Date.parse(t.updated_at) > Date.parse(task.updated_at)) return t
               return task
             }),
           }

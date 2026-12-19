@@ -294,7 +294,7 @@ export const useHabitsStore = create<HabitsStoreState>()(
           return {
             habits: state.habits.map((h) => {
               if (h.id !== habit.id) return h
-              if (h.updated_at && habit.updated_at && h.updated_at > habit.updated_at) {
+              if (h.updated_at && habit.updated_at && Date.parse(h.updated_at) > Date.parse(habit.updated_at)) {
                 return h
               }
               return { ...habit, logs: h.logs }
