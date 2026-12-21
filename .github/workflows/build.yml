@@ -2,6 +2,11 @@ name: Build & Release tmsg
 
 on:
   workflow_dispatch:
+    inputs:
+      arm64_only:
+        description: Build only the signed Android ARM64 APK
+        type: boolean
+        default: false
   push:
     tags:
       - 'v*'
@@ -15,6 +20,7 @@ concurrency:
 
 jobs:
   build-desktop:
+    if: ${{ !inputs.arm64_only }}
     name: Build Desktop (${{ matrix.platform }})
     strategy:
       fail-fast: false
@@ -169,13 +175,14 @@ jobs:
           node scripts/configure-android.mjs
 
       - name: Build Android APK
-        run: npx tauri android build --apk --ci
+        run: npx tauri android build --apk --ci ${{ inputs.arm64_only && '--target aarch64' || '' }}
         env:
           VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
           VITE_SUPABASE_ANON_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY }}
 
       - name: Sign & package installable APK
         env:
+          ARM64_ONLY: ${{ inputs.arm64_only }}
           ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           ANDROID_STORE_PASSWORD: ${{ secrets.ANDROID_STORE_PASSWORD }}
@@ -196,8 +203,14 @@ jobs:
           BUILD_TOOLS_DIR=$(ls -d "${ANDROID_HOME}/build-tools/"* | sort -V | tail -n 1)
           ALIGNED_APK="dist-android/aligned.apk"
           SIGNED_APK="dist-android/tmsg-android-universal.apk"
+          if [[ "$ARM64_ONLY" == "true" ]]; then
+            SIGNED_APK="dist-android/tmsg-v$(node -p "require('./package.json').version")-android-arm64.apk"
+            : "${ANDROID_KEYSTORE_BASE64:?Missing release keystore}"
+            : "${ANDROID_KEY_ALIAS:?Missing release alias}"
+            : "${ANDROID_STORE_PASSWORD:?Missing release password}"
+          fi
 
-          "${BUILD_TOOLS_DIR}/zipalign" -f -p 4 "${RAW_APK}" "${ALIGNED_APK}"
+          "${BUILD_TOOLS_DIR}/zipalign" -f -P 16 4 "${RAW_APK}" "${ALIGNED_APK}"
 
           trap 'rm -f /tmp/release.keystore /tmp/ci-adhoc.keystore' EXIT
           if [ -n "${ANDROID_KEYSTORE_BASE64:-}" ] && [ -n "${ANDROID_KEY_ALIAS:-}" ] && [ -n "${ANDROID_STORE_PASSWORD:-}" ]; then
@@ -234,7 +247,10 @@ jobs:
           fi
 
           rm -f "${ALIGNED_APK}"
-          "${BUILD_TOOLS_DIR}/apksigner" verify "${SIGNED_APK}"
+          "${BUILD_TOOLS_DIR}/apksigner" verify --verbose --print-certs "${SIGNED_APK}"
+          if [[ "$ARM64_ONLY" == "true" ]]; then
+            "${BUILD_TOOLS_DIR}/aapt" dump badging "${SIGNED_APK}" | grep -Fx "native-code: 'arm64-v8a'"
+          fi
           ls -lh "${SIGNED_APK}"
 
       - name: Upload Android APK artifact
