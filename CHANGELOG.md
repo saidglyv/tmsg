@@ -5,6 +5,18 @@ All notable changes to `tmsg` are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.2.0] - 2026-12-21
+
+### Added
+- Choose from 36 bundled fonts, even offline.
+
+### Changed
+- Android animations support 120 Hz displays. The Pomodoro duration wheel keeps scrolling after a flick and snaps to the nearest value.
+- Mobile forms now share the same controls for dates, times and other inputs.
+
+### Fixed
+- Improved back navigation and fixed issues in Tasks, Habits, Calendar, Matrix and Countdown.
+
 ## [1.1.0] - 2026-12-19
 
 ### Added
