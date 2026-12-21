@@ -17,69 +17,205 @@ const words: Record<AppLanguage, DateWords> = {
   en: {
     relative: ['today|tod', 'tomorrow|tmrw|tmr', 'day\\s+after\\s+tomorrow', 'next\\s+week'],
     inDays: 'in\\s+(\\d{1,3})\\s+days?',
-    weekdays: ['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday']
-      .map((day, i) => {
+    weekdays: ['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday'].map(
+      (day, i) => {
         const short = ['mon', 'tues|tue', 'wed', 'thurs|thur|thu', 'fri', 'sat', 'sun'][i]
         return '(?:(?:on|next)\\s+)?' + day + '|(?:on|next|by)\\s+(?:' + short + ')'
-      }),
-    months: ['jan|january', 'feb|february', 'mar|march', 'apr|april', 'may', 'jun|june',
-      'jul|july', 'aug|august', 'sep|sept|september', 'oct|october', 'nov|november', 'dec|december'],
+      }
+    ),
+    months: [
+      'jan|january',
+      'feb|february',
+      'mar|march',
+      'apr|april',
+      'may',
+      'jun|june',
+      'jul|july',
+      'aug|august',
+      'sep|sept|september',
+      'oct|october',
+      'nov|november',
+      'dec|december',
+    ],
     timePrep: 'at',
   },
   ru: {
     relative: ['сегодня', 'завтра', 'послезавтра', 'через\\s+неделю'],
     inDays: 'через\\s+(\\d{1,3})\\s+(?:день|дня|дней)',
-    weekdays: ['понедельник|пн', 'вторник|вт', 'среду|среда|ср', 'четверг|чт',
-      'пятницу|пятница|пт', 'субботу|суббота|сб', 'воскресенье|вс']
-      .map((day) => '(?:(?:в|во|на)\\s+)?(?:' + day + ')'),
-    months: ['января|январь|янв', 'февраля|февраль|фев', 'марта|март|мар', 'апреля|апрель|апр',
-      'мая|май', 'июня|июнь|июн', 'июля|июль|июл', 'августа|август|авг', 'сентября|сентябрь|сен|сент',
-      'октября|октябрь|окт', 'ноября|ноябрь|ноя', 'декабря|декабрь|дек'],
+    weekdays: [
+      'понедельник|пн',
+      'вторник|вт',
+      'среду|среда|ср',
+      'четверг|чт',
+      'пятницу|пятница|пт',
+      'субботу|суббота|сб',
+      'воскресенье|вс',
+    ].map((day) => '(?:(?:в|во|на)\\s+)?(?:' + day + ')'),
+    months: [
+      'января|январь|янв',
+      'февраля|февраль|фев',
+      'марта|март|мар',
+      'апреля|апрель|апр',
+      'мая|май',
+      'июня|июнь|июн',
+      'июля|июль|июл',
+      'августа|август|авг',
+      'сентября|сентябрь|сен|сент',
+      'октября|октябрь|окт',
+      'ноября|ноябрь|ноя',
+      'декабря|декабрь|дек',
+    ],
     timePrep: 'в',
   },
   az: {
-    relative: ['bu\\s+gün|bugün|bugun', 'sabah', 'birigün|birigun|biri\\s+gün', 'gələn\\s+həftə|gelen\\s+hefte'],
+    relative: [
+      'bu\\s+gün|bugün|bugun',
+      'sabah',
+      'birigün|birigun|biri\\s+gün',
+      'gələn\\s+həftə|gelen\\s+hefte',
+    ],
     inDays: '(\\d{1,3})\\s+gün\\s+sonra',
-    weekdays: ['bazar\\s+ertəsi|bazar\\s+ertesi', 'çərşənbə\\s+axşamı|cersenbe\\s+axsami',
-      'çərşənbə|cersenbe', 'cümə\\s+axşamı|cume\\s+axsami', 'cümə|cume', 'şənbə|senbe',
-      'bazar\\s+günü|bazar\\s+gunu|on\\s+bazar'],
-    months: ['yanvar', 'fevral', 'mart', 'aprel', 'may', 'iyun', 'iyul', 'avqust', 'sentyabr', 'oktyabr', 'noyabr', 'dekabr'],
-    timePrep: 'saat', suffix: "[-'’]?(?:da|də|de)",
+    weekdays: [
+      'bazar\\s+ertəsi|bazar\\s+ertesi',
+      'çərşənbə\\s+axşamı|cersenbe\\s+axsami',
+      'çərşənbə|cersenbe',
+      'cümə\\s+axşamı|cume\\s+axsami',
+      'cümə|cume',
+      'şənbə|senbe',
+      'bazar\\s+günü|bazar\\s+gunu|on\\s+bazar',
+    ],
+    months: [
+      'yanvar',
+      'fevral',
+      'mart',
+      'aprel',
+      'may',
+      'iyun',
+      'iyul',
+      'avqust',
+      'sentyabr',
+      'oktyabr',
+      'noyabr',
+      'dekabr',
+    ],
+    timePrep: 'saat',
+    suffix: "[-'’]?(?:da|də|de)",
   },
   tr: {
-    relative: ['bugün|bugun', 'yarın|yarin', 'öbür\\s+gün|obur\\s+gun|ertesi\\s+gün', 'gelecek\\s+hafta|haftaya'],
+    relative: [
+      'bugün|bugun',
+      'yarın|yarin',
+      'öbür\\s+gün|obur\\s+gun|ertesi\\s+gün',
+      'gelecek\\s+hafta|haftaya',
+    ],
     inDays: '(\\d{1,3})\\s+gün\\s+sonra',
-    weekdays: ['pazartesi|on\\s+pzt', 'salı|sali', 'çarşamba|carsamba', 'perşembe|persembe', 'cuma',
-      'cumartesi|on\\s+cmt', 'pazar\\s+günü|pazar\\s+gunu|on\\s+(?:pazar|paz)'],
-    months: ['ocak', 'şubat|subat', 'mart', 'nisan', 'mayıs|mayis', 'haziran', 'temmuz',
-      'ağustos|agustos', 'eylül|eylul', 'ekim', 'kasım|kasim', 'aralık|aralik'],
-    timePrep: 'saat', suffix: "[-'’]?(?:da|de|ta|te)",
+    weekdays: [
+      'pazartesi|on\\s+pzt',
+      'salı|sali',
+      'çarşamba|carsamba',
+      'perşembe|persembe',
+      'cuma',
+      'cumartesi|on\\s+cmt',
+      'pazar\\s+günü|pazar\\s+gunu|on\\s+(?:pazar|paz)',
+    ],
+    months: [
+      'ocak',
+      'şubat|subat',
+      'mart',
+      'nisan',
+      'mayıs|mayis',
+      'haziran',
+      'temmuz',
+      'ağustos|agustos',
+      'eylül|eylul',
+      'ekim',
+      'kasım|kasim',
+      'aralık|aralik',
+    ],
+    timePrep: 'saat',
+    suffix: "[-'’]?(?:da|de|ta|te)",
   },
   fr: {
-    relative: ["aujourd['’]hui|aujourdhui", 'demain', 'après-demain|apres-demain', '(?:la\\s+)?semaine\\s+prochaine'],
+    relative: [
+      "aujourd['’]hui|aujourdhui",
+      'demain',
+      'après-demain|apres-demain',
+      '(?:la\\s+)?semaine\\s+prochaine',
+    ],
     inDays: 'dans\\s+(\\d{1,3})\\s+jours?',
-    weekdays: ['lundi', 'mardi', 'mercredi', 'jeudi', 'vendredi', 'samedi', 'dimanche']
-      .map((day) => '(?:le\\s+)?' + day + '|le\\s+' + day.slice(0, 3)),
-    months: ['janvier', 'février|fevrier', 'mars', 'avril', 'mai', 'juin', 'juillet',
-      'août|aout', 'septembre', 'octobre', 'novembre', 'décembre|decembre'],
+    weekdays: ['lundi', 'mardi', 'mercredi', 'jeudi', 'vendredi', 'samedi', 'dimanche'].map(
+      (day) => '(?:le\\s+)?' + day + '|le\\s+' + day.slice(0, 3)
+    ),
+    months: [
+      'janvier',
+      'février|fevrier',
+      'mars',
+      'avril',
+      'mai',
+      'juin',
+      'juillet',
+      'août|aout',
+      'septembre',
+      'octobre',
+      'novembre',
+      'décembre|decembre',
+    ],
     timePrep: 'à',
   },
   de: {
     relative: ['heute', 'morgen', 'übermorgen|ubermorgen', 'nächste\\s+woche|naechste\\s+woche'],
     inDays: 'in\\s+(\\d{1,3})\\s+tag(?:e|en)?',
-    weekdays: ['montag', 'dienstag', 'mittwoch', 'donnerstag', 'freitag', 'samstag', 'sonntag']
-      .map((day) => '(?:am\\s+)?' + day),
-    months: ['januar', 'februar', 'märz|marz', 'april', 'mai', 'juni', 'juli', 'august',
-      'september', 'oktober', 'november', 'dezember'],
-    timePrep: 'um', suffix: '\\s*uhr',
+    weekdays: ['montag', 'dienstag', 'mittwoch', 'donnerstag', 'freitag', 'samstag', 'sonntag'].map(
+      (day) => '(?:am\\s+)?' + day
+    ),
+    months: [
+      'januar',
+      'februar',
+      'märz|marz',
+      'april',
+      'mai',
+      'juni',
+      'juli',
+      'august',
+      'september',
+      'oktober',
+      'november',
+      'dezember',
+    ],
+    timePrep: 'um',
+    suffix: '\\s*uhr',
   },
   es: {
-    relative: ['hoy', 'mañana|manana', 'pasado\\s+mañana|pasado\\s+manana', '(?:la\\s+)?(?:próxima|proxima)\\s+semana'],
+    relative: [
+      'hoy',
+      'mañana|manana',
+      'pasado\\s+mañana|pasado\\s+manana',
+      '(?:la\\s+)?(?:próxima|proxima)\\s+semana',
+    ],
     inDays: 'en\\s+(\\d{1,3})\\s+d[ií]as?',
-    weekdays: ['lunes', 'martes', 'miércoles|miercoles', 'jueves', 'viernes', 'sábado|sabado', 'domingo']
-      .map((day) => '(?:el\\s+)?(?:' + day + ')'),
-    months: ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto',
-      'septiembre', 'octubre', 'noviembre', 'diciembre'],
+    weekdays: [
+      'lunes',
+      'martes',
+      'miércoles|miercoles',
+      'jueves',
+      'viernes',
+      'sábado|sabado',
+      'domingo',
+    ].map((day) => '(?:el\\s+)?(?:' + day + ')'),
+    months: [
+      'enero',
+      'febrero',
+      'marzo',
+      'abril',
+      'mayo',
+      'junio',
+      'julio',
+      'agosto',
+      'septiembre',
+      'octubre',
+      'noviembre',
+      'diciembre',
+    ],
     timePrep: 'a\\s+las|a',
   },
 }
@@ -112,9 +248,17 @@ export function parseSmartTaskInput(
   rawInput: string,
   projects: ReadonlyArray<Project> = [],
   now: Date = new Date(),
-  language: AppLanguage = 'en'
+  language: AppLanguage = 'en',
+  prefs?: Pick<
+    import('./mobile-model').Mobile,
+    'tagParsing' | 'dateParsing' | 'keepDate' | 'keepTags' | 'url'
+  >
 ): ParsedTaskInput {
-  let working = rawInput.trim()
+  const urls: string[] = []
+  let working = rawInput.trim().replace(/https?:\/\/[^\s]+/gi, (url) => {
+    urls.push(url)
+    return '\uE000' + urls.length + '\uE001'
+  })
   let due_date: string | null = null
   let due_time: string | null = null
   let priority: Priority | null = null
@@ -149,13 +293,14 @@ export function parseSmartTaskInput(
     if (matchedProj && !project_id) {
       project_id = matchedProj.id
       matchedProjectName = matchedProj.name
-    } else if (prefix === '#') {
+    } else if (prefix === '#' && prefs?.tagParsing !== false) {
       if (!tags.includes(lowerName)) {
         tags.push(lowerName)
       }
     } else {
       continue // Preserve unknown @mentions, including a second possible project.
     }
+    if (!matchedProj && prefs?.keepTags) continue
     spansToRemove.push({ start: tokenMatch.index, len: tokenMatch[0].length })
   }
 
@@ -164,10 +309,7 @@ export function parseSmartTaskInput(
   }
 
   // 2. Extract priority markers (!1 = High P1, !2 = Medium P2, !3 = Low P3, !4/!0 = None P4, !!! = High, !! = Medium)
-  const prioRegex = new RegExp(
-    `${BOUNDARY_START}(!([0-4])|!!!|!!)(?=${BOUNDARY_END})`,
-    'i'
-  )
+  const prioRegex = new RegExp(`${BOUNDARY_START}(!([0-4])|!!!|!!)(?=${BOUNDARY_END})`, 'i')
   const prioMatch = prioRegex.exec(working)
   if (prioMatch) {
     const token = prioMatch[1]
@@ -181,6 +323,7 @@ export function parseSmartTaskInput(
     working = removeSpan(working, tokenStart, token.length)
   }
 
+  const withDate = working
   const locale = words[language]
   const rules = language === 'en' ? [words.en] : [locale, words.en]
   const preps = rules.map((entry) => entry.timePrep).join('|')
@@ -229,10 +372,7 @@ export function parseSmartTaskInput(
 
   // French "à 18h" (requires preposition so bare durations like "2h" or "8h" stay in the title)
   if (!due_time && language === 'fr') {
-    const frHourRegex = new RegExp(
-      `${BOUNDARY_START}(à\\s+([01]?\\d|2[0-3])h)${BOUNDARY_END}`,
-      'iu'
-    )
+    const frHourRegex = new RegExp(`${BOUNDARY_START}(à\\s+([01]?\\d|2[0-3])h)${BOUNDARY_END}`, 'iu')
     const frMatch = frHourRegex.exec(working)
     if (frMatch) {
       const fullToken = frMatch[1]
@@ -264,7 +404,6 @@ export function parseSmartTaskInput(
       }
     }
   }
-
 
   const relativeRules = [2, 7, 1, 0].map((offsetDays) => ({
     offsetDays,
@@ -401,10 +540,16 @@ export function parseSmartTaskInput(
     due_date = getTodayISO(now)
   }
 
-  const finalTitle = working.trim() || rawInput.trim()
+  if (prefs && !prefs.dateParsing) {
+    due_date = due_time = matchedDateText = matchedTimeText = null
+    working = withDate
+  } else if (prefs?.keepDate) working = withDate
+  const finalTitle =
+    working.replace(/\uE000(\d+)\uE001/g, (s, n) => urls[Number(n) - 1] ?? s).trim() || rawInput.trim()
 
   return {
     title: finalTitle,
+    urls: prefs?.url === false ? [] : urls,
     due_date,
     due_time,
     priority,

@@ -1,15 +1,49 @@
+import { useConfirmation } from '@/lib/confirmation'
+import { createFileBackup, restoreFileBackup } from '@/lib/attachment-backup'
+import { getTodayISO } from '@/lib/date-utils'
+import { useSyncStore } from '@/stores/useSyncStore'
+import { CalendarFiles } from './CalendarFiles'
 import { useRef, useState } from 'react'
 import { Download, Upload } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select'
 import { useTranslation } from '@/i18n/useTranslation'
-import { exportFullJsonBackup, exportTasksCsv, exportTasksMarkdown, importFromJsonBackupText } from '@/lib/backup-utils'
+import {
+  exportFullJsonBackup,
+  exportTasksCsv,
+  exportTasksMarkdown,
+  triggerFileDownload,
+} from '@/lib/backup-utils'
 import { syncEngine } from '@/lib/sync-engine'
 import { clearUpdateCache } from '@/lib/update-checker'
 import { useSettingsStore } from '@/stores/useSettingsStore'
 
 export function DataSettings() {
-  const { t } = useTranslation()
+  const ask = useConfirmation()
+  const { t, m } = useTranslation()
+  const [withFiles, includeFiles] = useState(false)
+  const [busy, lock] = useState(false)
+  async function saveBackup() {
+    if (!withFiles) return exportFullJsonBackup()
+    lock(true)
+    try {
+      triggerFileDownload(
+        'tmsg-backup-' + getTodayISO() + '.json',
+        await createFileBackup(),
+        'application/json;charset=utf-8'
+      )
+    } catch {
+      setBackupMessage(t.settings.dataTab.exportError)
+    } finally {
+      lock(false)
+    }
+  }
   const resetFactorySettings = useSettingsStore((s) => s.resetFactorySettings)
 
   const [importMode, setImportMode] = useState<'merge' | 'replace'>('merge')
@@ -18,24 +52,32 @@ export function DataSettings() {
   const [confirmingFullWipe, setConfirmingFullWipe] = useState(false)
   const fileInputRef = useRef<HTMLInputElement | null>(null)
 
-  const handleImportFile = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleImportFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0]
     if (!file) return
-    const reader = new FileReader()
-    reader.onload = () => {
-      const text = typeof reader.result === 'string' ? reader.result : ''
-      const res = importFromJsonBackupText(text, importMode)
-      setBackupMessage(
-        res.ok ? t.settings.dataTab.importSuccess : t.settings.dataTab.importError
-      )
-      if (fileInputRef.current) fileInputRef.current.value = ''
+    const owner = useSyncStore.getState().user?.id
+    if (importMode === 'replace' && !(await ask(t.settings.dataTab.importModeReplace, file.name))) {
+      e.target.value = ''
+      return
     }
-    reader.readAsText(file)
+    lock(true)
+    void file
+      .text()
+      .then(async (text) => {
+        const ok =
+          owner === useSyncStore.getState().user?.id && (await restoreFileBackup(text, importMode))
+        setBackupMessage(ok ? t.settings.dataTab.importSuccess : t.settings.dataTab.importError)
+      })
+      .catch(() => setBackupMessage(t.settings.dataTab.importError))
+      .finally(() => {
+        lock(false)
+        if (fileInputRef.current) fileInputRef.current.value = ''
+      })
   }
 
   return (
     <div className="space-y-5">
-      {/* Backups & Portability */}
+      <CalendarFiles />
       <div className="space-y-3 rounded-2xl border border-border bg-card/60 p-4">
         <div>
           <h3 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
@@ -46,12 +88,21 @@ export function DataSettings() {
           </p>
         </div>
 
+        <label className="flex items-center gap-2 text-xs">
+          <input
+            type="checkbox"
+            checked={withFiles}
+            onChange={(e) => includeFiles(e.target.checked)}
+          />
+          JSON + {m('attachment')} · {m('localFile')}
+        </label>
         <div className="flex flex-wrap gap-2">
           <Button
             type="button"
             size="sm"
             variant="secondary"
-            onClick={exportFullJsonBackup}
+            disabled={busy}
+            onClick={saveBackup}
             className="gap-1.5 text-xs"
           >
             <Download className="h-3.5 w-3.5" />
@@ -92,12 +143,8 @@ export function DataSettings() {
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="merge">
-                  {t.settings.dataTab.importModeMerge}
-                </SelectItem>
-                <SelectItem value="replace">
-                  {t.settings.dataTab.importModeReplace}
-                </SelectItem>
+                <SelectItem value="merge">{t.settings.dataTab.importModeMerge}</SelectItem>
+                <SelectItem value="replace">{t.settings.dataTab.importModeReplace}</SelectItem>
               </SelectContent>
             </Select>
 
@@ -111,6 +158,7 @@ export function DataSettings() {
             <Button
               type="button"
               size="sm"
+              disabled={busy}
               onClick={() => fileInputRef.current?.click()}
               className="gap-1.5 text-xs"
             >
@@ -119,9 +167,7 @@ export function DataSettings() {
             </Button>
           </div>
 
-          {backupMessage && (
-            <p className="text-xs font-medium text-primary">{backupMessage}</p>
-          )}
+          {backupMessage && <p className="text-xs font-medium text-primary">{backupMessage}</p>}
         </div>
       </div>
 

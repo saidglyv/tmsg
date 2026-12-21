@@ -1,3 +1,4 @@
+import { applyFont } from './fonts'
 import type { CloudSettings } from '@/types'
 
 export const ACCENT_PRESETS = [
@@ -18,8 +19,7 @@ export function getContrastForeground(hex: string): string {
   const g = parseInt(clean.slice(2, 4), 16) / 255
   const b = parseInt(clean.slice(4, 6), 16) / 255
 
-  const toLinear = (c: number) =>
-    c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4)
+  const toLinear = (c: number) => (c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4))
 
   const luminance = 0.2126 * toLinear(r) + 0.7152 * toLinear(g) + 0.0722 * toLinear(b)
   const blackContrast = (luminance + 0.05) / 0.05
@@ -49,18 +49,32 @@ export function applyAppearanceToDocument(settings: CloudSettings): void {
   root.classList.toggle('amoled', isAmoled)
 
   // Accent color
-  const accent = /^#[0-9a-fA-F]{6}$/.test(settings.accentColor)
-    ? settings.accentColor
-    : '#5e7bff'
+  const mobile = typeof window !== 'undefined' && window.matchMedia?.('(max-width: 767px)').matches
+  const accent =
+    mobile && settings.accentColor === '#5e7bff'
+      ? '#4772fa'
+      : /^#[0-9a-fA-F]{6}$/.test(settings.accentColor)
+        ? settings.accentColor
+        : '#5e7bff'
   root.style.setProperty('--primary', accent)
   root.style.setProperty('--ring', accent)
-  root.style.setProperty('--primary-foreground', getContrastForeground(accent))
+  root.style.setProperty(
+    '--primary-foreground',
+    accent === '#4772fa' ? '#ffffff' : getContrastForeground(accent)
+  )
 
+  const mode = isAmoled ? 'amoled' : isDark ? 'dark' : 'light'
+  if (typeof window !== 'undefined')
+    window.TmsgNative?.postMessage(JSON.stringify({ op: 'surface', mode }))
   // Density
   root.dataset.density = settings.density
 
   // Font scale
-  if (settings.fontScale === 'sm') {
+  root.dataset.strike = String(settings.mobile.strike)
+  root.dataset.colors = String(settings.mobile.colors)
+  if (settings.mobile.font) {
+    root.style.fontSize = settings.mobile.font + 'px'
+  } else if (settings.fontScale === 'sm') {
     root.style.fontSize = '14.5px'
   } else if (settings.fontScale === 'lg') {
     root.style.fontSize = '17.5px'
@@ -68,23 +82,7 @@ export function applyAppearanceToDocument(settings: CloudSettings): void {
     root.style.fontSize = '16px'
   }
 
-  // Font family
-  if (settings.fontFamily === 'mono') {
-    root.style.setProperty(
-      '--font-sans',
-      '"JetBrains Mono", "Fira Code", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace'
-    )
-  } else if (settings.fontFamily === 'system') {
-    root.style.setProperty(
-      '--font-sans',
-      '-apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, Roboto, sans-serif'
-    )
-  } else {
-    root.style.setProperty(
-      '--font-sans',
-      '"Inter Variable", "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif'
-    )
-  }
+  applyFont(root, settings.fontFamily)
 
   if (settings.borderRadius === 'sharp') {
     root.style.setProperty('--radius', '0.25rem')

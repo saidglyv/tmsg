@@ -1,26 +1,25 @@
+import { PhoneDrawer } from './components/layout/PhoneDrawer'
+import { PhonePage } from './components/layout/PhonePage'
+import { FloatingTimer, useFocusSharing } from '@/components/pomodoro/TimerTools'
+import { useBackdrop } from '@/components/settings/Backdrop'
+import { ConfirmationDialog } from '@/components/ui/ConfirmationDialog'
 import { TaskDeletionDialog } from '@/components/tasks/TaskDeletionDialog'
 import { selectTaskView } from '@/lib/task-domain'
 import { useTodayISO } from '@/hooks/useTodayISO'
 import { useUiStore } from '@/stores/useUiStore'
 import { useTaskStore } from '@/stores/useTaskStore'
-import { useCallback, useEffect, useMemo, useRef } from 'react'
+import { lazy, Suspense, useLayoutEffect, useCallback, useEffect, useMemo, useRef } from 'react'
 import { AnimatePresence, MotionConfig, motion } from 'framer-motion'
 import { Minimize2 } from 'lucide-react'
-import { AnalyticsView } from '@/components/analytics/AnalyticsView'
 import { AuthScreen } from '@/components/auth/AuthScreen'
-import { CalendarView } from '@/components/calendar/CalendarView'
-import { HabitsView } from '@/components/habits/HabitsView'
 import { AppSplashScreen } from '@/components/layout/AppSplashScreen'
 import { MobileBottomNav } from '@/components/layout/MobileBottomNav'
 import { MobileQuickAddSheet } from '@/components/layout/MobileQuickAddSheet'
 import { Sidebar } from '@/components/layout/Sidebar'
 import { UpdateBanner } from '@/components/layout/UpdateBanner'
-import { EisenhowerView } from '@/components/matrix/EisenhowerView'
 import { Onboarding } from '@/components/onboarding/Onboarding'
 import { MiniTimerIndicator } from '@/components/pomodoro/MiniTimerIndicator'
-import { PomodoroView } from '@/components/pomodoro/PomodoroView'
 import { GlobalSearchModal } from '@/components/search/GlobalSearchModal'
-import { SettingsModal } from '@/components/settings/SettingsModal'
 import { TaskDetailPanel } from '@/components/tasks/TaskDetailPanel'
 import { TaskListPanel } from '@/components/tasks/TaskListPanel'
 import { GlobalContextMenu } from '@/components/ui/global-context-menu'
@@ -34,6 +33,8 @@ import { ensureNotificationPermission } from '@/lib/notifications'
 import { goBackInOnboarding, initializeOnboarding } from '@/lib/onboarding'
 import { matchesShortcut } from '@/lib/shortcuts'
 import { bootstrapSync } from '@/lib/sync-bootstrap'
+import { useCalendarFeeds } from '@/lib/calendar-feeds'
+import { useAndroid, useDeviceAppearance } from '@/lib/android'
 import { startTaskReminderScheduler } from '@/lib/task-reminders'
 import { isTauriRuntime, subscribeDesktopQuickAdd } from '@/lib/tauri-runtime'
 import { applyAppearanceToDocument } from '@/lib/theme-engine'
@@ -46,6 +47,28 @@ import { useSettingsStore } from '@/stores/useSettingsStore'
 import { useSyncStore } from '@/stores/useSyncStore'
 import { useUndoStore } from '@/stores/useUndoStore'
 import type { Priority } from '@/types'
+
+const AnalyticsView = lazy(() =>
+  import('@/components/analytics/AnalyticsView').then((m) => ({ default: m.AnalyticsView }))
+)
+const CalendarView = lazy(() =>
+  import('@/components/calendar/CalendarView').then((m) => ({ default: m.CalendarView }))
+)
+const HabitsView = lazy(() =>
+  import('@/components/habits/HabitsView').then((m) => ({ default: m.HabitsView }))
+)
+const EisenhowerView = lazy(() =>
+  import('@/components/matrix/EisenhowerView').then((m) => ({ default: m.EisenhowerView }))
+)
+const PomodoroView = lazy(() =>
+  import('@/components/pomodoro/PomodoroView').then((m) => ({ default: m.PomodoroView }))
+)
+const SettingsModal = lazy(() =>
+  import('@/components/settings/SettingsModal').then((m) => ({ default: m.SettingsModal }))
+)
+const CountdownView = lazy(() =>
+  import('@/components/CountdownView').then((m) => ({ default: m.CountdownView }))
+)
 
 function isEditableElement(target: EventTarget | null): boolean {
   if (!(target instanceof HTMLElement)) return false
@@ -107,22 +130,26 @@ export function App() {
   const triggerUndo = useUndoStore((s) => s.triggerUndo)
   const checkForUpdates = useUpdateStore((s) => s.checkForUpdates)
 
-  useEffect(() => {
-    applyAppearanceToDocument(cloudSettings)
+  const deviceAccent = useDeviceAppearance((s) => s.accent)
+  useLayoutEffect(() => {
+    const appearance =
+      cloudSettings.mobile.systemAccent && deviceAccent
+        ? { ...cloudSettings, accentColor: deviceAccent }
+        : cloudSettings
+    applyAppearanceToDocument(appearance)
     if (cloudSettings.themeMode !== 'system' || !window.matchMedia) return
     const mq = window.matchMedia('(prefers-color-scheme: dark)')
-    const onChange = () => applyAppearanceToDocument(useSettingsStore.getState().cloud)
+    const onChange = () => applyAppearanceToDocument(appearance)
     mq.addEventListener('change', onChange)
     return () => mq.removeEventListener('change', onChange)
-  }, [cloudSettings])
+  }, [cloudSettings, deviceAccent])
 
   const startupAppliedRef = useRef(false)
   useEffect(() => {
     if (!authInitialized || !hasHydrated || startupAppliedRef.current) return
     startupAppliedRef.current = true
     initializeOnboarding()
-    const { startupView, enabledModules, autoRolloverOverdue } =
-      useSettingsStore.getState().cloud
+    const { startupView, enabledModules, autoRolloverOverdue } = useSettingsStore.getState().cloud
 
     if (startupView === 'inbox') {
       setActiveView({ type: 'smart', id: 'inbox' })
@@ -142,10 +169,17 @@ export function App() {
     if (autoRolloverOverdue) {
       rolloverOverdueTasks()
     }
-  }, [authInitialized, hasHydrated, setActiveView, setTaskLayoutMode, setActiveSection, rolloverOverdueTasks])
+  }, [
+    authInitialized,
+    hasHydrated,
+    setActiveView,
+    setTaskLayoutMode,
+    setActiveSection,
+    rolloverOverdueTasks,
+  ])
 
   useEffect(() => {
-    if (activeSection === 'tasks') return
+    if (activeSection === 'tasks' || activeSection === 'countdown') return
     if (!cloudSettings.enabledModules[activeSection]) {
       setActiveSection('tasks')
     }
@@ -206,6 +240,38 @@ export function App() {
   const initializing = !authInitialized || !hasHydrated || (!onboardingCompleted && !step)
   const workspaceHidden = initializing || !!step || showAuthModal || (!user && !localOnlyMode)
 
+  useEffect(() => {
+    const viewport = window.visualViewport
+    const update = () => {
+      const style = document.documentElement.style
+      if (viewport) {
+        style.setProperty(
+          '--keyboard-offset',
+          Math.max(0, window.innerHeight - viewport.height - viewport.offsetTop) + 'px'
+        )
+        style.setProperty('--keyboard-height', viewport.height + 'px')
+      }
+      const [top, bottom, ime] = (window as Window & { tmsgInsets?: number[] }).tmsgInsets ?? []
+      if (top === undefined) return
+      style.setProperty('--inset-t', top + 'px')
+      style.setProperty('--inset-b', bottom + 'px')
+      style.setProperty('--ime', ime + 'px')
+    }
+    viewport?.addEventListener('resize', update)
+    viewport?.addEventListener('scroll', update)
+    window.addEventListener('tmsg-insets', update)
+    update()
+    return () => {
+      viewport?.removeEventListener('resize', update)
+      viewport?.removeEventListener('scroll', update)
+      window.removeEventListener('tmsg-insets', update)
+    }
+  }, [])
+
+  useBackdrop(workspaceHidden ? null : (user?.id ?? 'local'))
+  useCalendarFeeds(initializing || step ? null : (user?.id ?? (localOnlyMode ? 'local' : null)))
+  useFocusSharing(!workspaceHidden && !initializing && !step)
+  useAndroid(user?.id ?? (localOnlyMode ? 'local' : null), !initializing && !step)
   const focusQuickAddInput = useCallback(() => {
     setSearchOpen(false)
     setSidebarOpen(false)
@@ -255,23 +321,29 @@ export function App() {
     [tasks, selectedTaskId]
   )
 
-  // Android Hardware / Gesture Back button interception via History API
+  // Base routes, after the last registered overlay has been dismissed.
   const hasBackLayer = step
     ? step !== 'welcome' || !!onboardingCompleted
-    : !workspaceHidden &&
-    (contextMenuTarget !== null ||
-      isSearchOpen ||
-      isMobileQuickAddOpen ||
-      isMobileMoreOpen ||
-      isSettingsOpen ||
-      isSidebarOpen ||
-      (isMobile && activeSection === 'tasks' && selectedTask !== null) ||
-      selectedTaskIds.length > 0 ||
-      isZenMode ||
-      (isMobile && activeSection !== 'tasks'))
+    : showAuthModal ||
+      (!workspaceHidden &&
+        (contextMenuTarget !== null ||
+          isSearchOpen ||
+          isMobileQuickAddOpen ||
+          isMobileMoreOpen ||
+          isSettingsOpen ||
+          isSidebarOpen ||
+          (isMobile && activeSection === 'tasks' && selectedTask !== null) ||
+          selectedTaskIds.length > 0 ||
+          isZenMode ||
+          (isMobile && activeSection !== 'tasks')))
 
   useBackNavigation(hasBackLayer, () => {
     if (step) return goBackInOnboarding(step)
+    if (showAuthModal) {
+      setShowAuthModal(false)
+      return true
+    }
+    if (workspaceHidden) return false
     if (contextMenuTarget !== null) {
       closeContextMenu()
       return true
@@ -317,12 +389,12 @@ export function App() {
 
   const todayISO = useTodayISO()
   const { visibleTasks: visibleActiveTasks } = useMemo(
-    () => selectTaskView(tasks, activeView, todayISO),
-    [tasks, activeView, todayISO]
+    () => selectTaskView(tasks, activeView, todayISO, cloudSettings.mobile),
+    [tasks, activeView, todayISO, cloudSettings.mobile]
   )
 
   useEffect(() => {
-    if (workspaceHidden || isSettingsOpen) return
+    if (workspaceHidden || isSettingsOpen || isMobile) return
 
     const handleKeyDown = (e: KeyboardEvent) => {
       const sc = cloudSettings.shortcuts
@@ -459,6 +531,7 @@ export function App() {
     isSettingsOpen,
     isSearchOpen,
     selectedTaskIds.length,
+    isMobile,
     cloudSettings.shortcuts,
     cloudSettings.enabledModules,
     cloudSettings.vimModeEnabled,
@@ -484,7 +557,11 @@ export function App() {
   }
 
   if (step) {
-    return <Onboarding key={user?.id ?? 'local'} step={step} />
+    return (
+      <MotionConfig reducedMotion={reduceMotion ? 'always' : 'never'}>
+        <Onboarding key={user?.id ?? 'local'} step={step} />
+      </MotionConfig>
+    )
   }
 
   if (showAuthModal) {
@@ -500,7 +577,7 @@ export function App() {
       <div className="safe-area-app flex h-dvh w-full flex-col overflow-hidden bg-background text-foreground md:flex-row">
         {/* Desktop Column 1: Sidebar (collapses smoothly in Zen Mode) */}
         <AnimatePresence initial={false}>
-          {!isZenMode && (
+          {!isMobile && !isZenMode && (
             <motion.div
               key="desktop-sidebar"
               initial={reduceMotion ? false : { width: 0, opacity: 0 }}
@@ -516,19 +593,15 @@ export function App() {
           )}
         </AnimatePresence>
 
-        {/* Mobile Sidebar Drawer */}
-        <Sheet open={isMobile && isSidebarOpen} onOpenChange={setSidebarOpen}>
-          <SheetContent side="left" className="p-0">
-            <SheetTitle className="sr-only">{t.nav.projects}</SheetTitle>
-            <SheetDescription className="sr-only">{t.nav.tasks}</SheetDescription>
-            <Sidebar onNavigate={() => setSidebarOpen(false)} />
-          </SheetContent>
-        </Sheet>
-
+        {isMobile && <PhoneDrawer />}
         {/* Mobile Persistent Mini-Timer Strip */}
-        {isMobile && cloudSettings.enabledModules.pomodoro && activeSection !== 'pomodoro' && (
-          <MiniTimerIndicator compact />
+        {isTimerRunning && cloudSettings.mobile.floating && activeSection !== 'pomodoro' && (
+          <FloatingTimer />
         )}
+        {isMobile &&
+          !(isTimerRunning && cloudSettings.mobile.floating) &&
+          cloudSettings.enabledModules.pomodoro &&
+          activeSection !== 'pomodoro' && <MiniTimerIndicator compact />}
 
         <main className="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
           <UpdateBanner />
@@ -545,27 +618,49 @@ export function App() {
             </button>
           )}
 
-          <AnimatePresence mode="wait" initial={false}>
+          <AnimatePresence mode={isMobile ? 'popLayout' : 'wait'} initial={false}>
             <motion.div
               key={activeSection}
-              initial={reduceMotion ? false : { opacity: 0, y: 3 }}
+              initial={reduceMotion ? false : { opacity: 0, y: isMobile ? 0 : 3 }}
               animate={{ opacity: 1, y: 0 }}
-              exit={reduceMotion ? { opacity: 1 } : { opacity: 0, y: -3 }}
-              transition={{ duration: reduceMotion ? 0 : 0.14, ease: [0.16, 1, 0.3, 1] }}
+              exit={
+                reduceMotion
+                  ? { opacity: 0 }
+                  : {
+                      opacity: 0,
+                      y: isMobile ? 0 : -3,
+                      pointerEvents: 'none',
+                      transition: { duration: 0.18, ease: [0.4, 0, 1, 1] },
+                    }
+              }
+              transition={{
+                duration: reduceMotion ? 0 : 0.21,
+                ease: [0.22, 1, 0.36, 1],
+              }}
               className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden"
             >
-              {activeSection === 'tasks' && <TaskListPanel quickAddRef={quickAddRef} />}
-              {activeSection === 'calendar' && <CalendarView />}
-              {activeSection === 'pomodoro' && <PomodoroView />}
-              {activeSection === 'habits' && <HabitsView />}
-              {activeSection === 'matrix' && <EisenhowerView />}
-              {activeSection === 'analytics' && <AnalyticsView />}
+              <Suspense
+                fallback={
+                  <div className="m-auto">
+                    <progress className="h-1 w-24 accent-primary" />
+                  </div>
+                }
+              >
+                {activeSection === 'tasks' && <TaskListPanel quickAddRef={quickAddRef} />}
+                {activeSection === 'calendar' && <CalendarView />}
+                {activeSection === 'pomodoro' && <PomodoroView />}
+                {activeSection === 'habits' && <HabitsView />}
+                {activeSection === 'matrix' && <EisenhowerView />}
+                {activeSection === 'analytics' && <AnalyticsView />}
+                {activeSection === 'countdown' && <CountdownView />}
+              </Suspense>
             </motion.div>
           </AnimatePresence>
         </main>
 
         {/* Desktop Column 3: Task Detail Panel (hidden when empty in Kanban or narrow desktop viewports) */}
-        {activeSection === 'tasks' &&
+        {!isCompactDetail &&
+          activeSection === 'tasks' &&
           (selectedTask !== null || (!isZenMode && taskLayoutMode === 'list')) && (
             <div
               className={
@@ -582,9 +677,21 @@ export function App() {
             </div>
           )}
 
-        {/* Mobile / Compact Task Detail Sheet (bottom drawer on phones, right drawer on tablets) */}
+        {isMobile && (
+          <PhonePage
+            sheet={!cloudSettings.mobile.page}
+            open={activeSection === 'tasks' && !!selectedTask}
+            close={() => selectTask(null)}
+          >
+            <TaskDetailPanel
+              key={selectedTask?.id}
+              task={selectedTask}
+              onClose={() => selectTask(null)}
+            />
+          </PhonePage>
+        )}
         <Sheet
-          open={isCompactDetail && activeSection === 'tasks' && selectedTask !== null}
+          open={!isMobile && isCompactDetail && activeSection === 'tasks' && selectedTask !== null}
           onOpenChange={(open) => {
             if (!open) selectTask(null)
           }}
@@ -594,13 +701,15 @@ export function App() {
             showHandle={isMobile}
             onSwipeClose={() => selectTask(null)}
             className={
-              isMobile ? 'h-[88dvh] overflow-hidden p-0' : 'overflow-hidden p-0'
+              isMobile
+                ? (cloudSettings.mobile.page
+                    ? 'h-dvh max-h-dvh rounded-none pt-[env(safe-area-inset-top)]'
+                    : 'h-[88dvh]') + ' overflow-hidden p-0'
+                : 'overflow-hidden p-0'
             }
           >
             <SheetTitle className="sr-only">{t.nav.tasks}</SheetTitle>
-            <SheetDescription className="sr-only">
-              {t.tasks.noTaskSelectedHint}
-            </SheetDescription>
+            <SheetDescription className="sr-only">{t.tasks.noTaskSelectedHint}</SheetDescription>
             <div className="min-h-0 flex-1 overflow-hidden">
               <TaskDetailPanel
                 key={selectedTask?.id}
@@ -611,12 +720,24 @@ export function App() {
           </SheetContent>
         </Sheet>
 
-        <MobileBottomNav />
+        {isMobile && <MobileBottomNav />}
         <MobileQuickAddSheet />
         <GlobalSearchModal onRequestQuickAdd={focusQuickAddInput} />
-        <SettingsModal key={user?.id ?? 'local'} />
+        {/* Keep the phone stack mounted for the exit transition and load its code before the first tap. */}
+        {(isMobile || isSettingsOpen) && (
+          <Suspense
+            fallback={
+              isMobile ? null : (
+                <progress className="fixed left-0 top-0 z-50 h-1 w-full accent-primary" />
+              )
+            }
+          >
+            <SettingsModal key={user?.id ?? 'local'} />
+          </Suspense>
+        )}
         <GlobalContextMenu />
         <TaskDeletionDialog />
+        <ConfirmationDialog />
         <UndoToast />
       </div>
     </MotionConfig>

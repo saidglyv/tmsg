@@ -1,3 +1,9 @@
+import { createPortal } from 'react-dom'
+import { motion, AnimatePresence, useIsPresent } from 'framer-motion'
+import { useBackLayer } from '@/lib/layers'
+import type { ContextMenuTarget } from '@/stores/useContextMenuStore'
+import { configure, useMobile } from '@/stores/mobile'
+import { Pin } from 'lucide-react'
 import { requestTaskDeletion } from '@/lib/task-deletion'
 import { useUiStore } from '@/stores/useUiStore'
 import { useTaskStore } from '@/stores/useTaskStore'
@@ -26,8 +32,16 @@ import { useSettingsStore } from '@/stores/useSettingsStore'
 import type { Priority } from '@/types'
 
 export function GlobalContextMenu() {
-  const { t } = useTranslation()
   const target = useContextMenuStore((s) => s.target)
+  return createPortal(
+    <AnimatePresence>{target && <ContextPopup target={target} />}</AnimatePresence>,
+    document.body
+  )
+}
+function ContextPopup({ target }: { target: ContextMenuTarget }) {
+  const present = useIsPresent()
+  const { t, m } = useTranslation()
+  const prefs = useMobile()
   const closeMenu = useContextMenuStore((s) => s.closeMenu)
 
   const toggleTaskComplete = useTaskStore((s) => s.toggleTaskComplete)
@@ -41,6 +55,7 @@ export function GlobalContextMenu() {
   const startTimer = useFocusStore((s) => s.startTimer)
   const pomodoroEnabled = useSettingsStore((s) => s.cloud.enabledModules.pomodoro)
 
+  useBackLayer(present, closeMenu)
   const menuRef = useRef<HTMLDivElement | null>(null)
   const [coords, setCoords] = useState<{ left: number; top: number }>({ left: 0, top: 0 })
 
@@ -58,7 +73,7 @@ export function GlobalContextMenu() {
   }, [target])
 
   useEffect(() => {
-    if (!target) return
+    if (!present) return
 
     const handlePointerDown = (e: MouseEvent) => {
       if (menuRef.current && !menuRef.current.contains(e.target as Node)) {
@@ -71,7 +86,9 @@ export function GlobalContextMenu() {
         closeMenu()
       }
     }
-    const handleDismiss = () => closeMenu()
+    const handleDismiss = (e: Event) => {
+      if (e.target !== menuRef.current) closeMenu()
+    }
 
     window.addEventListener('mousedown', handlePointerDown)
     window.addEventListener('keydown', handleKeyDown)
@@ -86,7 +103,7 @@ export function GlobalContextMenu() {
       window.removeEventListener('blur', handleDismiss)
       window.removeEventListener('resize', handleDismiss)
     }
-  }, [target, closeMenu])
+  }, [present, closeMenu])
 
   if (!target) return null
 
@@ -97,14 +114,20 @@ export function GlobalContextMenu() {
 
   if (target.kind === 'project') {
     const { project, onEdit, onDelete } = target
+    const pinned = prefs.pins.includes(project.id)
     return (
-      <div
+      <motion.div
+        inert={!present}
+        initial={{ opacity: 0, scale: 0.96 }}
+        animate={{ opacity: 1, scale: 1 }}
+        exit={{ opacity: 0, scale: 0.96 }}
+        transition={{ duration: 0.18 }}
         ref={menuRef}
         role="menu"
         data-state="open"
         style={{ left: `${coords.left}px`, top: `${coords.top}px` }}
         onContextMenu={(e) => e.preventDefault()}
-        className="tmsg-pop-anim fixed z-[70] w-52 overflow-hidden rounded-xl border border-border bg-popover p-1.5 text-xs text-popover-foreground shadow-2xl"
+        className="context-popup fixed z-[70] w-52 overflow-hidden rounded-xl border border-border bg-popover p-1.5 text-xs text-popover-foreground shadow-2xl"
       >
         <button
           type="button"
@@ -114,6 +137,25 @@ export function GlobalContextMenu() {
         >
           <Pencil className="h-3.5 w-3.5 text-muted-foreground" />
           <span>{t.nav.editProject}</span>
+        </button>
+        <button
+          type="button"
+          role="menuitemcheckbox"
+          aria-checked={pinned}
+          onClick={() =>
+            runAndClose(() =>
+              configure({
+                pins: pinned
+                  ? prefs.pins.filter((id) => id !== project.id)
+                  : [...prefs.pins, project.id],
+              })
+            )
+          }
+          className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left transition-colors hover:bg-accent"
+        >
+          <Pin size={14} className={pinned ? 'text-primary' : 'text-muted-foreground'} />
+          {pinned ? '✓ ' : ''}
+          {m('pin')}
         </button>
 
         <div className="my-1 h-px bg-border/70" />
@@ -128,9 +170,7 @@ export function GlobalContextMenu() {
                 key={swatch}
                 type="button"
                 aria-label={swatch}
-                onClick={() =>
-                  runAndClose(() => updateProject(project.id, { color: swatch }))
-                }
+                onClick={() => runAndClose(() => updateProject(project.id, { color: swatch }))}
                 style={{ backgroundColor: swatch }}
                 className={cn(
                   'h-4.5 w-4.5 rounded-full transition-transform hover:scale-110',
@@ -153,7 +193,7 @@ export function GlobalContextMenu() {
           <Trash2 className="h-3.5 w-3.5" />
           <span>{t.nav.deleteProject}</span>
         </button>
-      </div>
+      </motion.div>
     )
   }
 
@@ -161,32 +201,39 @@ export function GlobalContextMenu() {
   const priorities: ReadonlyArray<Priority> = [3, 2, 1, 0]
 
   return (
-    <div
+    <motion.div
+      inert={!present}
+      initial={{ opacity: 0, scale: 0.96 }}
+      animate={{ opacity: 1, scale: 1 }}
+      exit={{ opacity: 0, scale: 0.96 }}
+      transition={{ duration: 0.18 }}
       ref={menuRef}
       role="menu"
       data-state="open"
       style={{ left: `${coords.left}px`, top: `${coords.top}px` }}
       onContextMenu={(e) => e.preventDefault()}
-      className="tmsg-pop-anim fixed z-[70] w-56 overflow-hidden rounded-xl border border-border bg-popover p-1.5 text-xs text-popover-foreground shadow-2xl"
+      className="context-popup fixed z-[70] w-56 overflow-hidden rounded-xl border border-border bg-popover p-1.5 text-xs text-popover-foreground shadow-2xl"
     >
-      <button
-        type="button"
-        role="menuitem"
-        onClick={() => runAndClose(() => toggleTaskComplete(task.id))}
-        className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left transition-colors hover:bg-accent"
-      >
-        {task.is_completed ? (
-          <>
-            <RotateCcw className="h-3.5 w-3.5 text-muted-foreground" />
-            <span>{t.tasks.markIncomplete}</span>
-          </>
-        ) : (
-          <>
-            <CheckCircle2 className="h-3.5 w-3.5 text-emerald-500" />
-            <span>{t.tasks.markComplete}</span>
-          </>
-        )}
-      </button>
+      {!prefs.tasks[task.id]?.note && (
+        <button
+          type="button"
+          role="menuitem"
+          onClick={() => runAndClose(() => toggleTaskComplete(task.id))}
+          className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left transition-colors hover:bg-accent"
+        >
+          {task.is_completed ? (
+            <>
+              <RotateCcw className="h-3.5 w-3.5 text-muted-foreground" />
+              <span>{t.tasks.markIncomplete}</span>
+            </>
+          ) : (
+            <>
+              <CheckCircle2 className="h-3.5 w-3.5 text-emerald-500" />
+              <span>{t.tasks.markComplete}</span>
+            </>
+          )}
+        </button>
+      )}
 
       {!task.is_completed && pomodoroEnabled && (
         <button
@@ -269,9 +316,7 @@ export function GlobalContextMenu() {
         <button
           type="button"
           role="menuitem"
-          onClick={() =>
-            runAndClose(() => updateTask(task.id, { due_date: null, due_time: null }))
-          }
+          onClick={() => runAndClose(() => updateTask(task.id, { due_date: null, due_time: null }))}
           className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
         >
           <X className="h-3.5 w-3.5" />
@@ -312,6 +357,6 @@ export function GlobalContextMenu() {
         <Trash2 className="h-3.5 w-3.5" />
         <span>{t.tasks.deleteTask}</span>
       </button>
-    </div>
+    </motion.div>
   )
 }

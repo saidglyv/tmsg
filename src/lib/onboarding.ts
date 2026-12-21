@@ -17,10 +17,14 @@ export const STARTER_LISTS = [
   color: string
 }>
 
-export type StarterListId = typeof STARTER_LISTS[number]['id']
+export type StarterListId = (typeof STARTER_LISTS)[number]['id']
 
 const previousStep: Record<OnboardingStep, OnboardingStep | null> = {
-  welcome: null, email: 'welcome', modules: 'welcome', lists: 'modules', accent: 'lists',
+  welcome: null,
+  email: 'welcome',
+  modules: 'welcome',
+  lists: 'modules',
+  accent: 'lists',
 }
 
 export function goBackInOnboarding(step: OnboardingStep) {
@@ -50,12 +54,12 @@ function nameKey(name: string) {
 
 export function existingStarterLists(projects: Project[], t: Translations) {
   const names = new Set(projects.map((project) => nameKey(project.name)))
-  return STARTER_LISTS.filter(({ id }) => names.has(nameKey(t.onboarding.lists[id])))
-    .map(({ id }) => id)
+  return STARTER_LISTS.filter(({ id }) => names.has(nameKey(t.onboarding.lists[id]))).map(({ id }) => id)
 }
 
 export function finishOnboarding(
-  settings: Pick<CloudSettings, 'enabledModules' | 'accentColor'>,
+  settings: Pick<CloudSettings, 'enabledModules' | 'accentColor'> &
+    Partial<Pick<CloudSettings, 'themeMode' | 'mobile'>>,
   selected: StarterListId[],
   t: Translations
 ) {

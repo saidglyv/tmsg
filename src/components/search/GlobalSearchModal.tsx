@@ -1,6 +1,6 @@
 import { useUiStore } from '@/stores/useUiStore'
 import { useTaskStore } from '@/stores/useTaskStore'
-import { useCallback, useMemo, useRef, useState } from 'react'
+import { useCallback, useMemo, useState } from 'react'
 import {
   BarChart3,
   Calendar,
@@ -28,20 +28,10 @@ import {
   Timer,
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogTitle,
-} from '@/components/ui/dialog'
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog'
 import { EmptyState } from '@/components/ui/empty-state'
 import { useIsMobileViewport } from '@/components/ui/responsive-modal'
-import {
-  Sheet,
-  SheetContent,
-  SheetDescription,
-  SheetTitle,
-} from '@/components/ui/sheet'
+import { Sheet, SheetContent, SheetDescription, SheetTitle } from '@/components/ui/sheet'
 import { SUPPORTED_LANGUAGES } from '@/i18n'
 import { useTranslation } from '@/i18n/useTranslation'
 import { exportFullJsonBackup } from '@/lib/backup-utils'
@@ -90,7 +80,44 @@ interface GlobalSearchModalProps {
 
 export function GlobalSearchModal(props: GlobalSearchModalProps) {
   const isOpen = useUiStore((s) => s.isSearchOpen)
-  return isOpen ? <SearchPalette {...props} /> : null
+  const { t } = useTranslation()
+  const setOpen = useUiStore((s) => s.setSearchOpen)
+  const isMobile = useIsMobileViewport()
+  const focusInput = (event: Event) => {
+    event.preventDefault()
+    ;(event.currentTarget as HTMLElement).querySelector('input')?.focus({ preventScroll: true })
+  }
+  if (isMobile) {
+    return (
+      <Sheet open={isOpen} onOpenChange={setOpen}>
+        <SheetContent
+          onOpenAutoFocus={focusInput}
+          side="bottom"
+          showHandle
+          onSwipeClose={() => setOpen(false)}
+          className="overflow-hidden p-0 pb-[env(safe-area-inset-bottom)]"
+        >
+          <SheetTitle className="sr-only">{t.common.search}</SheetTitle>
+          <SheetDescription className="sr-only">{t.commandPalette.placeholder}</SheetDescription>
+          <SearchPalette {...props} />
+        </SheetContent>
+      </Sheet>
+    )
+  }
+
+  return (
+    <Dialog open={isOpen} onOpenChange={setOpen}>
+      <DialogContent
+        onOpenAutoFocus={focusInput}
+        hideClose
+        className="top-[14%] translate-y-0 gap-0 overflow-hidden p-0 sm:max-w-xl"
+      >
+        <DialogTitle className="sr-only">{t.common.search}</DialogTitle>
+        <DialogDescription className="sr-only">{t.commandPalette.placeholder}</DialogDescription>
+        <SearchPalette {...props} />
+      </DialogContent>
+    </Dialog>
+  )
 }
 
 function SearchPalette({ onRequestQuickAdd }: GlobalSearchModalProps) {
@@ -120,7 +147,6 @@ function SearchPalette({ onRequestQuickAdd }: GlobalSearchModalProps) {
 
   const [query, setQuery] = useState('')
   const [activeIndex, setActiveIndex] = useState(0)
-  const inputRef = useRef<HTMLInputElement | null>(null)
 
   const projectMap = useMemo(() => {
     const map = new Map<string, Project>()
@@ -128,10 +154,13 @@ function SearchPalette({ onRequestQuickAdd }: GlobalSearchModalProps) {
     return map
   }, [projects])
 
-  const closeAndRun = useCallback((fn: () => void) => {
-    setOpen(false)
-    fn()
-  }, [setOpen])
+  const closeAndRun = useCallback(
+    (fn: () => void) => {
+      setOpen(false)
+      fn()
+    },
+    [setOpen]
+  )
 
   const allActionItems = useMemo<PaletteItem[]>(() => {
     const sc = cloud.shortcuts
@@ -186,9 +215,7 @@ function SearchPalette({ onRequestQuickAdd }: GlobalSearchModalProps) {
         kind: 'action',
         id: 'cmd-pomodoro-toggle',
         group: 'commands',
-        label: timerRunning
-          ? t.commandPalette.pauseFocusCmd
-          : t.commandPalette.startFocusCmd,
+        label: timerRunning ? t.commandPalette.pauseFocusCmd : t.commandPalette.startFocusCmd,
         keywords: 'pomodoro focus timer start pause помодоро таймер старт пауза',
         Icon: timerRunning ? Pause : Play,
         onRun: () =>
@@ -268,8 +295,7 @@ function SearchPalette({ onRequestQuickAdd }: GlobalSearchModalProps) {
         label: t.commandPalette.switchLangCmd.replace('{lang}', lang.nativeName),
         keywords: `language locale язык ${lang.code} ${lang.nativeName.toLowerCase()}`,
         Icon: Globe,
-        onRun: () =>
-          closeAndRun(() => updateCloudSettings({ language: lang.code })),
+        onRun: () => closeAndRun(() => updateCloudSettings({ language: lang.code })),
       })
     }
 
@@ -384,8 +410,16 @@ function SearchPalette({ onRequestQuickAdd }: GlobalSearchModalProps) {
     taskLayoutMode,
     timerRunning,
     user,
-    closeAndRun, onRequestQuickAdd, openSettings, setActiveSection, setActiveView,
-    setMobileQuickAddOpen, setTaskLayoutMode, toggleTimer, toggleZenMode, updateCloudSettings,
+    closeAndRun,
+    onRequestQuickAdd,
+    openSettings,
+    setActiveSection,
+    setActiveView,
+    setMobileQuickAddOpen,
+    setTaskLayoutMode,
+    toggleTimer,
+    toggleZenMode,
+    updateCloudSettings,
   ])
 
   const results = useMemo<PaletteItem[]>(() => {
@@ -399,9 +433,7 @@ function SearchPalette({ onRequestQuickAdd }: GlobalSearchModalProps) {
       if (!q) {
         return !item.id.startsWith('cmd-lang-')
       }
-      return (
-        item.label.toLowerCase().includes(q) || item.keywords.toLowerCase().includes(q)
-      )
+      return item.label.toLowerCase().includes(q) || item.keywords.toLowerCase().includes(q)
     })
 
     if (!q) {
@@ -412,9 +444,7 @@ function SearchPalette({ onRequestQuickAdd }: GlobalSearchModalProps) {
     }
 
     if (!commandOnly) {
-      const matchedProjects = projects.filter((p) =>
-        q ? p.name.toLowerCase().includes(q) : true
-      )
+      const matchedProjects = projects.filter((p) => (q ? p.name.toLowerCase().includes(q) : true))
       for (const project of matchedProjects.slice(0, q ? 5 : 3)) {
         items.push({
           kind: 'project',
@@ -492,13 +522,14 @@ function SearchPalette({ onRequestQuickAdd }: GlobalSearchModalProps) {
     tasks,
     projectMap,
     t,
-    cloud, activeView, addTask, closeAndRun, selectTask, setActiveSection, setActiveView,
+    cloud,
+    activeView,
+    addTask,
+    closeAndRun,
+    selectTask,
+    setActiveSection,
+    setActiveView,
   ])
-
-  const focusInput = (event: Event) => {
-    event.preventDefault()
-    inputRef.current?.focus()
-  }
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
     if (results.length === 0) return
@@ -566,10 +597,7 @@ function SearchPalette({ onRequestQuickAdd }: GlobalSearchModalProps) {
           )}
         >
           <span className="flex items-center gap-2.5 truncate">
-            <ProjIcon
-              className="h-4 w-4 shrink-0"
-              style={{ color: item.project.color }}
-            />
+            <ProjIcon className="h-4 w-4 shrink-0" style={{ color: item.project.color }} />
             <span className="truncate font-medium">{item.project.name}</span>
           </span>
           <span className="text-[10px] uppercase tracking-wider text-muted-foreground">
@@ -595,10 +623,7 @@ function SearchPalette({ onRequestQuickAdd }: GlobalSearchModalProps) {
           {task.is_completed ? (
             <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-500" />
           ) : (
-            <Circle
-              className="h-4 w-4 shrink-0"
-              style={{ color: prio.dotColor }}
-            />
+            <Circle className="h-4 w-4 shrink-0" style={{ color: prio.dotColor }} />
           )}
           <div className="min-w-0">
             <p
@@ -643,7 +668,6 @@ function SearchPalette({ onRequestQuickAdd }: GlobalSearchModalProps) {
       <div className="flex items-center gap-2.5 border-b border-border px-4 py-3">
         <Command className="h-4 w-4 shrink-0 text-primary" />
         <input
-          ref={inputRef}
           type="text"
           value={query}
           onChange={(e) => {
@@ -660,6 +684,20 @@ function SearchPalette({ onRequestQuickAdd }: GlobalSearchModalProps) {
       </div>
 
       <div className="max-h-[55dvh] overflow-y-auto p-2 sm:max-h-[400px]">
+        {results.length === 1 &&
+          results[0].kind === 'action' &&
+          results[0].id === 'cmd-quick-create-inline' && (
+            <EmptyState
+              variant="search"
+              compact
+              title={`${t.search.noResults} «${query}»`}
+              actions={
+                <Button type="button" size="sm" variant="outline" onClick={() => setQuery('')}>
+                  {t.search.clearSearchAction}
+                </Button>
+              }
+            />
+          )}
         {results.length === 0 ? (
           <EmptyState
             variant="search"
@@ -710,39 +748,5 @@ function SearchPalette({ onRequestQuickAdd }: GlobalSearchModalProps) {
     </>
   )
 
-  if (isMobile) {
-    return (
-      <Sheet open onOpenChange={setOpen}>
-        <SheetContent
-          onOpenAutoFocus={focusInput}
-          side="bottom"
-          showHandle
-          onSwipeClose={() => setOpen(false)}
-          className="overflow-hidden p-0 pb-[env(safe-area-inset-bottom)]"
-        >
-          <SheetTitle className="sr-only">{t.common.search}</SheetTitle>
-          <SheetDescription className="sr-only">
-            {t.commandPalette.placeholder}
-          </SheetDescription>
-          {paletteBody}
-        </SheetContent>
-      </Sheet>
-    )
-  }
-
-  return (
-    <Dialog open onOpenChange={setOpen}>
-      <DialogContent
-        onOpenAutoFocus={focusInput}
-        hideClose
-        className="top-[14%] translate-y-0 gap-0 overflow-hidden p-0 sm:max-w-xl"
-      >
-        <DialogTitle className="sr-only">{t.common.search}</DialogTitle>
-        <DialogDescription className="sr-only">
-          {t.commandPalette.placeholder}
-        </DialogDescription>
-        {paletteBody}
-      </DialogContent>
-    </Dialog>
-  )
+  return paletteBody
 }

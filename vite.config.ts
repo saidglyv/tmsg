@@ -25,7 +25,7 @@ export default defineConfig({
         }
       : undefined,
     watch: {
-      ignored: ['**/src-tauri/**'],
+      ignored: ['**/src-tauri/**', '**/dist-android/**'],
     },
   },
   envPrefix: ['VITE_', 'TAURI_ENV_*'],
@@ -34,13 +34,21 @@ export default defineConfig({
       output: {
         manualChunks(id) {
           if (!id.includes('node_modules')) return
+          if (id.includes('/zod/')) return 'vendor-validation'
           if (id.includes('@supabase/')) return 'vendor-supabase'
           if (id.includes('framer-motion') || id.includes('motion-dom') || id.includes('motion-utils')) {
             return 'vendor-motion'
           }
           if (id.includes('@dnd-kit/')) return 'vendor-dnd'
           if (id.includes('@radix-ui/')) return 'vendor-radix'
-          if (id.includes('react-markdown') || id.includes('remark-') || id.includes('unified') || id.includes('mdast') || id.includes('micromark') || id.includes('hast')) {
+          if (
+            id.includes('react-markdown') ||
+            id.includes('remark-') ||
+            id.includes('unified') ||
+            id.includes('mdast') ||
+            id.includes('micromark') ||
+            id.includes('hast')
+          ) {
             return 'vendor-markdown'
           }
           if (id.includes('lucide-react')) return 'vendor-icons'

@@ -1,4 +1,6 @@
 import { isNonEmptyString, isPlainRecord, isTimestamp } from '@/lib/domain-validators'
+import { resolveFont } from '@/lib/fonts'
+import { readMobile } from '@/lib/mobile-model'
 import { create } from 'zustand'
 import { detectSystemLanguage, isSupportedLanguage } from '@/i18n'
 import type {
@@ -38,6 +40,7 @@ export const DEFAULT_ENABLED_MODULES: Record<ToggleableModule, boolean> = {
 
 export function createDefaultCloudSettings(lang?: AppLanguage): CloudSettings {
   return {
+    mobile: readMobile({}),
     language: lang ?? detectSystemLanguage(),
     timeFormat: '24h',
     dateFormat: 'DD.MM.YYYY',
@@ -53,7 +56,7 @@ export function createDefaultCloudSettings(lang?: AppLanguage): CloudSettings {
     accentColor: '#5e7bff',
     density: 'default',
     fontScale: 'md',
-    fontFamily: 'sans',
+    fontFamily: 'inter',
     borderRadius: 'default',
     reduceMotion: false,
     enabledModules: { ...DEFAULT_ENABLED_MODULES },
@@ -108,7 +111,8 @@ function bool(value: unknown, fallback: boolean) {
 
 function minutes(value: unknown, max: number, fallback: number) {
   return typeof value === 'number' && Number.isInteger(value) && value >= 1 && value <= max
-    ? value : fallback
+    ? value
+    : fallback
 }
 
 function clock(value: unknown, fallback: string) {
@@ -138,22 +142,39 @@ export function sanitizeCloudSettings(
   const accent = partial.accentColor
   const volume = partial.timerSoundVolume
   return {
+    mobile: readMobile(partial.mobile, base.mobile),
     language: isSupportedLanguage(partial.language) ? partial.language : base.language,
-    timeFormat: choice(partial.timeFormat, ['12h', '24h'], base.timeFormat),
-    dateFormat: choice(partial.dateFormat, ['DD.MM.YYYY', 'MM/DD/YYYY', 'YYYY-MM-DD'], base.dateFormat),
-    weekStart: choice(partial.weekStart, ['monday', 'sunday'], base.weekStart),
-    startupView: choice(partial.startupView, ['today', 'inbox', 'calendar', 'kanban', 'habits'], base.startupView),
-    defaultProjectId: project === null ? null : isNonEmptyString(project) ? project.trim() : base.defaultProjectId,
+    timeFormat: choice(partial.timeFormat, ['12h', '24h', 'system'], base.timeFormat),
+    dateFormat: choice(
+      partial.dateFormat,
+      ['DD.MM.YYYY', 'MM/DD/YYYY', 'YYYY-MM-DD'],
+      base.dateFormat
+    ),
+    weekStart: choice(
+      partial.weekStart,
+      ['monday', 'sunday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'],
+      base.weekStart
+    ),
+    startupView: choice(
+      partial.startupView,
+      ['today', 'inbox', 'calendar', 'kanban', 'habits'],
+      base.startupView
+    ),
+    defaultProjectId:
+      project === null ? null : isNonEmptyString(project) ? project.trim() : base.defaultProjectId,
     defaultPriority: choice(partial.defaultPriority, [0, 1, 2, 3], base.defaultPriority),
     defaultDueDate: choice(partial.defaultDueDate, ['none', 'today'], base.defaultDueDate),
     enableNlp: bool(partial.enableNlp, base.enableNlp),
     confirmBeforeDelete: bool(partial.confirmBeforeDelete, base.confirmBeforeDelete),
 
     themeMode: choice(partial.themeMode, ['system', 'light', 'dark', 'amoled'], base.themeMode),
-    accentColor: typeof accent === 'string' && /^#[0-9a-f]{6}$/i.test(accent) ? accent.toLowerCase() : base.accentColor,
+    accentColor:
+      typeof accent === 'string' && /^#[0-9a-f]{6}$/i.test(accent)
+        ? accent.toLowerCase()
+        : base.accentColor,
     density: choice(partial.density, ['compact', 'default', 'comfortable'], base.density),
     fontScale: choice(partial.fontScale, ['sm', 'md', 'lg'], base.fontScale),
-    fontFamily: choice(partial.fontFamily, ['system', 'sans', 'mono'], base.fontFamily),
+    fontFamily: resolveFont(partial.fontFamily, resolveFont(base.fontFamily)),
     borderRadius: choice(partial.borderRadius, ['sharp', 'default', 'soft'], base.borderRadius),
     reduceMotion: bool(partial.reduceMotion, base.reduceMotion),
     enabledModules,
@@ -161,18 +182,35 @@ export function sanitizeCloudSettings(
     focusDuration: minutes(partial.focusDuration, 120, base.focusDuration),
     shortBreakDuration: minutes(partial.shortBreakDuration, 60, base.shortBreakDuration),
     longBreakDuration: minutes(partial.longBreakDuration, 60, base.longBreakDuration),
-    sessionsBeforeLongBreak: minutes(partial.sessionsBeforeLongBreak, 12, base.sessionsBeforeLongBreak),
+    sessionsBeforeLongBreak: minutes(
+      partial.sessionsBeforeLongBreak,
+      12,
+      base.sessionsBeforeLongBreak
+    ),
     autoStartBreaks: bool(partial.autoStartBreaks, base.autoStartBreaks),
     autoStartPomodoros: bool(partial.autoStartPomodoros, base.autoStartPomodoros),
     timerSoundEnabled: bool(partial.timerSoundEnabled, base.timerSoundEnabled),
-    timerSoundVolume: typeof volume === 'number' && volume >= 0 && volume <= 1 ? volume : base.timerSoundVolume,
-    defaultAmbientNoise: choice(partial.defaultAmbientNoise, ['off', 'white', 'brown', 'rain', 'cafe'], base.defaultAmbientNoise),
-    completedTasksDisplay: choice(partial.completedTasksDisplay, ['bottom', 'hide'], base.completedTasksDisplay),
+    timerSoundVolume:
+      typeof volume === 'number' && volume >= 0 && volume <= 1 ? volume : base.timerSoundVolume,
+    defaultAmbientNoise: choice(
+      partial.defaultAmbientNoise,
+      ['off', 'white', 'brown', 'rain', 'cafe'],
+      base.defaultAmbientNoise
+    ),
+    completedTasksDisplay: choice(
+      partial.completedTasksDisplay,
+      ['bottom', 'hide'],
+      base.completedTasksDisplay
+    ),
     showSidebarCounts: bool(partial.showSidebarCounts, base.showSidebarCounts),
     autoRolloverOverdue: bool(partial.autoRolloverOverdue, base.autoRolloverOverdue),
 
     notificationsEnabled: bool(partial.notificationsEnabled, base.notificationsEnabled),
-    defaultReminderOffsetMin: choice(partial.defaultReminderOffsetMin, [0, 5, 15, 30], base.defaultReminderOffsetMin),
+    defaultReminderOffsetMin: choice(
+      partial.defaultReminderOffsetMin,
+      [0, 5, 15, 30],
+      base.defaultReminderOffsetMin
+    ),
     morningDigestEnabled: bool(partial.morningDigestEnabled, base.morningDigestEnabled),
     morningDigestTime: clock(partial.morningDigestTime, base.morningDigestTime),
     quietHoursEnabled: bool(partial.quietHoursEnabled, base.quietHoursEnabled),
@@ -184,17 +222,23 @@ export function sanitizeCloudSettings(
   }
 }
 
-function sanitizeLocalSettings(value: unknown, base = DEFAULT_LOCAL_SYSTEM_SETTINGS): LocalSystemSettings {
+function sanitizeLocalSettings(
+  value: unknown,
+  base = DEFAULT_LOCAL_SYSTEM_SETTINGS
+): LocalSystemSettings {
   if (!isPlainRecord(value)) return base
   return {
-    onboardingCompleted: typeof value.onboardingCompleted === 'boolean'
-      ? value.onboardingCompleted : base.onboardingCompleted,
+    onboardingCompleted:
+      typeof value.onboardingCompleted === 'boolean'
+        ? value.onboardingCompleted
+        : base.onboardingCompleted,
     autostartEnabled: bool(value.autostartEnabled, base.autostartEnabled),
     closeBehavior: choice(value.closeBehavior, ['tray', 'quit'], base.closeBehavior),
     startMinimizedToTray: bool(value.startMinimizedToTray, base.startMinimizedToTray),
     alwaysOnTop: bool(value.alwaysOnTop, base.alwaysOnTop),
     globalQuickAddShortcut: isNonEmptyString(value.globalQuickAddShortcut)
-      ? value.globalQuickAddShortcut : base.globalQuickAddShortcut,
+      ? value.globalQuickAddShortcut
+      : base.globalQuickAddShortcut,
   }
 }
 
@@ -275,9 +319,10 @@ interface SettingsStoreState {
   applyRemoteCloudSettings: (remote: Partial<CloudSettings>, updatedAt: string) => void
 
   updateLocalSettings: (patch: Partial<LocalSystemSettings>) => void
-  resetCloudSettings: (displayName?: string) => void
-  resetFactorySettings: () => void
+  resetCloudSettings: (displayName?: string, mobile?: CloudSettings['mobile']) => void
+  resetFactorySettings: (wipe?: boolean) => void
 
+  initialSettingsTab?: SettingsTabId
   openSettings: (tab?: SettingsTabId) => void
   setSettingsOpen: (open: boolean) => void
   setActiveTab: (tab: SettingsTabId) => void
@@ -348,15 +393,32 @@ export const useSettingsStore = create<SettingsStoreState>()((set, get) => ({
     set({ local: next })
   },
 
-  resetCloudSettings: (displayName = '') => {
-    const cloud = { ...createDefaultCloudSettings(), displayName }
+  resetCloudSettings: (displayName = '', mobile) => {
+    const cloud = { ...createDefaultCloudSettings(), displayName, ...(mobile ? { mobile } : {}) }
     writeCachedCloudSettings(cloud, null)
     set({ cloud, cloudUpdatedAt: null, isSettingsOpen: false, activeTab: 'general' })
   },
 
-  resetFactorySettings: () => {
+  resetFactorySettings: (wipe = false) => {
     const now = new Date().toISOString()
     const freshCloud = createDefaultCloudSettings(get().cloud.language)
+    if (!wipe) {
+      // Reset preferences independently of documents saved alongside them.
+      const { tasks, habits, sessions, templates, events, projects, tags, filters, timers, views } =
+        get().cloud.mobile
+      Object.assign(freshCloud.mobile, {
+        tasks,
+        habits,
+        sessions,
+        templates,
+        events,
+        projects,
+        tags,
+        filters,
+        timers,
+        views,
+      })
+    }
     const freshLocal = {
       ...DEFAULT_LOCAL_SYSTEM_SETTINGS,
       onboardingCompleted: get().local.onboardingCompleted,
@@ -374,6 +436,7 @@ export const useSettingsStore = create<SettingsStoreState>()((set, get) => ({
   openSettings: (tab) =>
     set((state) => ({
       isSettingsOpen: true,
+      initialSettingsTab: tab,
       activeTab: tab ?? state.activeTab,
     })),
 

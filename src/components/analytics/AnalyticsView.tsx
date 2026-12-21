@@ -1,16 +1,9 @@
 import { useTodayISO } from '@/hooks/useTodayISO'
 import { useUiStore } from '@/stores/useUiStore'
 import { useTaskStore } from '@/stores/useTaskStore'
+import { Score } from './Score'
 import { useEffect, useMemo, useRef, useState } from 'react'
-import {
-  Activity,
-  Award,
-  BarChart3,
-  CheckCircle2,
-  Flame,
-  Menu,
-  Timer,
-} from 'lucide-react'
+import { Activity, Award, BarChart3, CheckCircle2, Flame, Menu, Timer } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { useTranslation } from '@/i18n/useTranslation'
 import { PRIORITY_META, getPriorityLabel } from '@/lib/constants'
@@ -78,7 +71,10 @@ export function AnalyticsView() {
 
     let totalCompletedTasks = 0
     const completedByPriority: Record<Priority, number> = { 0: 0, 1: 0, 2: 0, 3: 0 }
-    const tasksByProject = new Map<string, { name: string; color: string; total: number; done: number }>()
+    const tasksByProject = new Map<
+      string,
+      { name: string; color: string; total: number; done: number }
+    >()
 
     tasksByProject.set('__inbox__', {
       name: t.nav.inbox,
@@ -97,9 +93,7 @@ export function AnalyticsView() {
 
     for (const task of tasks) {
       const projKey =
-        task.project_id && tasksByProject.has(task.project_id)
-          ? task.project_id
-          : '__inbox__'
+        task.project_id && tasksByProject.has(task.project_id) ? task.project_id : '__inbox__'
       const bucket = tasksByProject.get(projKey)
       if (bucket) {
         bucket.total += 1
@@ -209,12 +203,8 @@ export function AnalyticsView() {
     }
 
     // Weekday row labels (7 rows respecting weekStart)
-    const sampleWeekDates = Array.from({ length: 7 }, (_, i) =>
-      addDaysISO(i, firstWeekStartDate)
-    )
-    const weekdayLabels = sampleWeekDates.map(
-      (iso) => formatShortWeekdayAndDay(iso, language).weekday
-    )
+    const sampleWeekDates = Array.from({ length: 7 }, (_, i) => addDaysISO(i, firstWeekStartDate))
+    const weekdayLabels = sampleWeekDates.map((iso) => formatShortWeekdayAndDay(iso, language).weekday)
 
     // Last 14 days trend
     const last14Days = Array.from({ length: 14 }, (_, idx) => {
@@ -266,7 +256,7 @@ export function AnalyticsView() {
 
   return (
     <section className="flex h-full min-w-0 flex-1 flex-col bg-background">
-      <header className="flex min-h-[52px] shrink-0 items-center justify-between border-b border-border/80 px-4 py-2 sm:px-5">
+      <header className="analytics-head flex min-h-[52px] shrink-0 items-center justify-between border-b border-border/80 px-4 py-2 sm:px-5">
         <div className="flex items-center gap-2.5">
           <Button
             variant="ghost"
@@ -282,14 +272,13 @@ export function AnalyticsView() {
             <h1 className="text-[15px] font-semibold tracking-tight text-foreground sm:text-base">
               {t.analytics.title}
             </h1>
-            <p className="hidden text-[11px] text-muted-foreground sm:block">
-              {t.analytics.subtitle}
-            </p>
+            <p className="hidden text-[11px] text-muted-foreground sm:block">{t.analytics.subtitle}</p>
           </div>
         </div>
       </header>
 
       <div className="flex-1 overflow-y-auto p-4 sm:p-6">
+        <Score tasks={tasks} sessions={focusSessions} habits={habits} today={todayISO} />
         <div className="mx-auto max-w-5xl space-y-5">
           {/* 4 KPI Summary Cards */}
           <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
@@ -344,19 +333,15 @@ export function AnalyticsView() {
                   <Activity className="h-4 w-4 text-primary" />
                   {t.analytics.heatmapTitle}
                 </h2>
-                <p className="mt-0.5 text-xs text-muted-foreground">
-                  {t.analytics.heatmapSubtitle}
-                </p>
+                <p className="mt-0.5 text-xs text-muted-foreground">{t.analytics.heatmapSubtitle}</p>
               </div>
 
               {hoveredDay && (
                 <div className="rounded-lg border border-border/80 bg-background/80 px-2.5 py-1 text-[11px] text-foreground">
-                  <span className="font-semibold">
-                    {formatDateByPattern(hoveredDay.dateISO)}:
-                  </span>{' '}
-                  {hoveredDay.tasksCompleted} {t.analytics.tasksUnit} ·{' '}
-                  {hoveredDay.focusMinutes} {t.common.minutesShort} {t.analytics.focusUnit} ·{' '}
-                  {hoveredDay.habitsCompleted} {t.analytics.habitsUnit}
+                  <span className="font-semibold">{formatDateByPattern(hoveredDay.dateISO)}:</span>{' '}
+                  {hoveredDay.tasksCompleted} {t.analytics.tasksUnit} · {hoveredDay.focusMinutes}{' '}
+                  {t.common.minutesShort} {t.analytics.focusUnit} · {hoveredDay.habitsCompleted}{' '}
+                  {t.analytics.habitsUnit}
                 </div>
               )}
             </div>
@@ -367,9 +352,7 @@ export function AnalyticsView() {
                 <div className="flex items-center gap-1 pl-9 text-[10px] text-muted-foreground">
                   {analytics.weeks.map((week) => (
                     <div key={week.weekIndex} className="w-3.5 shrink-0">
-                      {week.monthLabel && (
-                        <span className="whitespace-nowrap">{week.monthLabel}</span>
-                      )}
+                      {week.monthLabel && <span className="whitespace-nowrap">{week.monthLabel}</span>}
                     </div>
                   ))}
                 </div>
@@ -426,10 +409,7 @@ export function AnalyticsView() {
                 <span
                   key={lvl}
                   style={getIntensityStyle(lvl)}
-                  className={cn(
-                    'h-3 w-3 rounded-[3px]',
-                    lvl === 0 && 'bg-muted/80'
-                  )}
+                  className={cn('h-3 w-3 rounded-[3px]', lvl === 0 && 'bg-muted/80')}
                 />
               ))}
               <span>{t.analytics.more}</span>
@@ -532,14 +512,11 @@ export function AnalyticsView() {
               </h3>
 
               {analytics.projectStats.length === 0 ? (
-                <p className="mt-6 text-center text-xs text-muted-foreground">
-                  {t.analytics.noDataYet}
-                </p>
+                <p className="mt-6 text-center text-xs text-muted-foreground">{t.analytics.noDataYet}</p>
               ) : (
                 <div className="mt-4 space-y-2.5">
                   {analytics.projectStats.slice(0, 6).map((proj) => {
-                    const pct =
-                      proj.total > 0 ? Math.round((proj.done / proj.total) * 100) : 0
+                    const pct = proj.total > 0 ? Math.round((proj.done / proj.total) * 100) : 0
                     return (
                       <div key={proj.name} className="space-y-1">
                         <div className="flex items-center justify-between text-xs">

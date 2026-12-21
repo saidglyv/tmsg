@@ -1,6 +1,11 @@
+import { useBackLayer } from '@/lib/layers'
+import { PhonePage } from '../layout/PhonePage'
+import { EllipsisVertical } from 'lucide-react'
+import { Dictate, ShareText } from '@/components/ui/DeviceActions'
+import { Dialog, DialogContent, DialogTitle, DialogDescription } from '@/components/ui/dialog'
 import { useUiStore } from '@/stores/useUiStore'
 import { useTaskStore } from '@/stores/useTaskStore'
-import { useMemo, useState } from 'react'
+import { Fragment, useMemo, useState } from 'react'
 import {
   DndContext,
   DragOverlay,
@@ -39,6 +44,7 @@ import {
 import { useIsMobileViewport } from '@/components/ui/responsive-modal'
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from '@/components/ui/sheet'
 import { TaskDetailPanel } from '@/components/tasks/TaskDetailPanel'
+import { useMobile, configure } from '@/stores/mobile'
 import { useTranslation } from '@/i18n/useTranslation'
 import { formatDuration, formatHumanDate, isOverdue } from '@/lib/date-utils'
 import { useShouldReduceMotion } from '@/lib/use-reduced-motion'
@@ -91,7 +97,7 @@ function MatrixCard({
         isDragging && 'opacity-35'
       )}
     >
-      <GripVertical className="mt-0.5 h-3.5 w-3.5 shrink-0 text-muted-foreground/40 group-hover:text-muted-foreground" />
+      <GripVertical className="mt-0.5 h-3.5 w-3.5 touch-none shrink-0 text-muted-foreground/40 group-hover:text-muted-foreground" />
 
       <button
         type="button"
@@ -106,9 +112,7 @@ function MatrixCard({
       </button>
 
       <div className="min-w-0 flex-1">
-        <p className="text-xs font-medium leading-snug break-words text-foreground">
-          {task.title}
-        </p>
+        <p className="text-xs font-medium leading-snug break-words text-foreground">{task.title}</p>
 
         <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-muted-foreground">
           {task.due_date && (
@@ -158,10 +162,7 @@ function MatrixCard({
                   onMove(q.quadrant)
                 }}
               >
-                <span
-                  className="h-2 w-2 rounded-full"
-                  style={{ backgroundColor: q.dotColor }}
-                />
+                <span className="h-2 w-2 rounded-full" style={{ backgroundColor: q.dotColor }} />
                 <span>{q.label}</span>
               </DropdownMenuItem>
             ))}
@@ -183,6 +184,8 @@ interface QuadrantBoxProps {
   onSelectTask: (id: string) => void
   onToggleComplete: (id: string) => void
   onMove: (taskId: string, quadrant: Quadrant) => void
+  expanded: boolean
+  expand: () => void
   onQuickAdd: (quadrant: Quadrant, title: string) => void
 }
 
@@ -198,9 +201,49 @@ function QuadrantBox({
   onSelectTask,
   onToggleComplete,
   onMove,
+  expanded,
+  expand,
   onQuickAdd,
 }: QuadrantBoxProps) {
-  const { t } = useTranslation()
+  const { t, m } = useTranslation()
+  const [group, groupBy] = useState('none')
+  const [selecting, selectMode] = useState(false)
+  const [ids, pick] = useState<string[]>([])
+  const [detailed, detail] = useState(false)
+  const [sort, setSort] = useState('order')
+  const [desc, reverse] = useState(false)
+  const fields = {
+    project: t.tasks.project,
+    due: t.tasks.dueDate,
+    tag: m('tag'),
+    priority: t.tasks.changePriority,
+    created: m('added'),
+    updated: m('changed'),
+    name: m('label'),
+  }
+  const value = (task: Task, k: string) =>
+    ({
+      project: projectMap.get(task.project_id ?? '')?.name ?? t.nav.inbox,
+      due: task.due_date ?? t.calendar.unscheduled,
+      tag: task.tags[0] ?? t.common.none,
+      priority: 'P' + (4 - task.priority),
+      created: task.created_at,
+      updated: task.updated_at,
+      name: task.title,
+    })[k] ?? ''
+  const key = (task: Task) =>
+    group === 'created' || group === 'updated'
+      ? value(task, group).slice(0, 10)
+      : value(task, group)
+  const ordered = expanded
+    ? [...tasks].sort(
+        (a, b) =>
+          (key(a).localeCompare(key(b)) || value(a, sort).localeCompare(value(b, sort))) *
+          (desc ? -1 : 1)
+      )
+    : tasks
+  const selected = ordered.filter((x) => ids.includes(x.id))
+  const toggle = (id: string) => pick(ids.includes(id) ? ids.filter((x) => x !== id) : [...ids, id])
   const { isOver, setNodeRef } = useDroppable({
     id: `quadrant:${quadrant}`,
     data: { quadrant },
@@ -221,7 +264,8 @@ function QuadrantBox({
         borderTopColor: accentColor,
       }}
       className={cn(
-        'flex min-h-[260px] flex-col rounded-2xl border border-t-[3px] bg-card/55 p-3.5 shadow-xs transition-colors',
+        expanded ? 'expanded-box' : 'matrix-box',
+        'flex min-w-0 min-h-[260px] flex-col rounded-2xl border border-t-[3px] bg-card/55 p-2 md:p-3.5 shadow-xs transition-colors',
         isOver ? 'border-primary bg-primary/8' : 'border-border'
       )}
     >
@@ -234,7 +278,14 @@ function QuadrantBox({
             >
               {badgeLabel}
             </span>
-            <h2 className="text-sm font-semibold text-foreground">{title}</h2>
+            <h2
+              className="text-sm font-semibold text-foreground"
+              style={{ '--quad': accentColor } as React.CSSProperties}
+            >
+              <button className="text-left" onClick={expand}>
+                {title}
+              </button>
+            </h2>
           </div>
           <p className="mt-0.5 text-[11px] text-muted-foreground">{subtitle}</p>
         </div>
@@ -243,14 +294,89 @@ function QuadrantBox({
         </span>
       </div>
 
+      {expanded && tasks.length > 0 && (
+        <div className="prefs mb-2">
+          <div className="flex flex-wrap gap-1">
+            <button className="pill" aria-pressed={detailed} onClick={() => detail(!detailed)}>
+              {m('details')}
+            </button>
+            <button
+              className="pill"
+              aria-pressed={selecting}
+              onClick={() => {
+                selectMode(!selecting)
+                pick([])
+              }}
+            >
+              {t.tasks.selectTask}
+              {selecting ? ' · ' + selected.length : ''}
+            </button>
+            {selecting && (
+              <button
+                className="pill"
+                onClick={() => pick(selected.length === tasks.length ? [] : tasks.map((x) => x.id))}
+              >
+                {t.common.all}
+              </button>
+            )}
+            {!!selected.length && selecting && (
+              <button
+                className="pill"
+                onClick={() => {
+                  useTaskStore.getState().bulkCompleteTasks(selected.map((x) => x.id))
+                  pick([])
+                  selectMode(false)
+                }}
+              >
+                {t.tasks.markComplete}
+              </button>
+            )}
+            {(!selecting || selected.length > 0) && (
+              <ShareText
+                text={[title, ...(selecting ? selected : ordered).map((x) => '• ' + x.title)].join(
+                  '\n'
+                )}
+              />
+            )}
+          </div>
+          <div className="pref-row">
+            {[sort, group].map((v, i) => (
+              <label className="min-w-0 flex-1" key={i}>
+                {m(i ? 'group' : 'sort')}
+                <select
+                  className="block w-full"
+                  value={v}
+                  onChange={(e) => (i ? groupBy : setSort)(e.target.value)}
+                >
+                  <option value={i ? 'none' : 'order'}>{t.common.none}</option>
+                  {Object.entries(fields).map(([key, label]) => (
+                    <option key={key} value={key}>
+                      {label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            ))}
+            <button
+              className="pill"
+              aria-label={m('sort') + (desc ? ' ↓' : ' ↑')}
+              onClick={() => reverse(!desc)}
+            >
+              {desc ? '↓' : '↑'}
+            </button>
+          </div>
+        </div>
+      )}
       <form onSubmit={handleAdd} className="mb-2.5 flex items-center gap-1.5">
         <input
           type="text"
           value={draft}
           onChange={(e) => setDraft(e.target.value)}
-          placeholder={t.matrix.addPlaceholder}
-          className="h-8 flex-1 rounded-lg border border-border/80 bg-background/60 px-2.5 text-xs text-foreground placeholder:text-muted-foreground focus:border-primary/60 focus:outline-none"
+          placeholder={t.common.add + '…'}
+          aria-label={t.matrix.addPlaceholder}
+          className="h-8 min-w-0 flex-1 rounded-lg border border-border/80 bg-background/60 px-2.5 text-xs text-foreground placeholder:text-muted-foreground focus:border-primary/60 focus:outline-none"
         />
+        <Dictate compact onText={(text) => setDraft((current) => (current + ' ' + text).trim())} />
         <Button
           type="submit"
           size="icon-sm"
@@ -268,17 +394,47 @@ function QuadrantBox({
             {t.matrix.emptyQuadrant}
           </div>
         ) : (
-          tasks.map((task) => (
-            <MatrixCard
-              key={task.id}
-              task={task}
-              current={quadrant}
-              project={task.project_id ? (projectMap.get(task.project_id) ?? null) : null}
-              quadrants={quadrantsMeta}
-              onSelect={() => onSelectTask(task.id)}
-              onToggleComplete={() => onToggleComplete(task.id)}
-              onMove={(p) => onMove(task.id, p)}
-            />
+          ordered.map((task, index) => (
+            <Fragment key={task.id}>
+              {expanded &&
+                group !== 'none' &&
+                (!index || key(ordered[index - 1]) !== key(task)) && (
+                  <h3 className="mt-2 text-xs font-semibold text-primary">{key(task)}</h3>
+                )}
+              <div className="flex items-center gap-2">
+                {expanded && selecting && (
+                  <input
+                    type="checkbox"
+                    aria-label={task.title}
+                    checked={ids.includes(task.id)}
+                    onChange={() => toggle(task.id)}
+                  />
+                )}
+                <div className="min-w-0 flex-1">
+                  <MatrixCard
+                    key={task.id}
+                    task={task}
+                    current={quadrant}
+                    project={task.project_id ? (projectMap.get(task.project_id) ?? null) : null}
+                    quadrants={quadrantsMeta}
+                    onSelect={() =>
+                      expanded && selecting ? toggle(task.id) : onSelectTask(task.id)
+                    }
+                    onToggleComplete={() =>
+                      expanded && selecting ? toggle(task.id) : onToggleComplete(task.id)
+                    }
+                    onMove={(p) => onMove(task.id, p)}
+                  />
+                  {expanded && detailed && (
+                    <p className="line-clamp-3 px-2 py-1 text-xs text-muted-foreground">
+                      {[task.due_time, ...task.tags.map((tag) => '#' + tag), task.description_md]
+                        .filter(Boolean)
+                        .join(' · ')}
+                    </p>
+                  )}
+                </div>
+              </div>
+            </Fragment>
           ))
         )}
       </div>
@@ -287,7 +443,10 @@ function QuadrantBox({
 }
 
 export function EisenhowerView() {
-  const { t } = useTranslation()
+  const { t, m } = useTranslation()
+  const [more, setMore] = useState(false)
+  const [guide, showGuide] = useState(false)
+  const prefs = useMobile()
   const isMobile = useIsMobileViewport()
   const reduceMotion = useShouldReduceMotion()
   const tasks = useTaskStore((s) => s.tasks)
@@ -297,13 +456,18 @@ export function EisenhowerView() {
   const toggleTaskComplete = useTaskStore((s) => s.toggleTaskComplete)
   const setSidebarOpen = useUiStore((s) => s.setSidebarOpen)
 
+  const [expanded, expand] = useState<Quadrant | null>(null)
+  useBackLayer(isMobile && more,()=>setMore(false))
+  useBackLayer(isMobile && !!expanded,()=>expand(null))
+  const [includeCompleted, include] = useState(false)
+  const [sort, sortBy] = useState('order')
   const [projectFilter, setProjectFilter] = useState<string>('__all__')
   const [draggingId, setDraggingId] = useState<string | null>(null)
   const [inspectingTaskId, setInspectingTaskId] = useState<string | null>(null)
 
   const sensors = useSensors(
     useSensor(PointerSensor, {
-      activationConstraint: { distance: 6 },
+      activationConstraint: isMobile ? {delay:280,tolerance:8} : {distance:6},
     })
   )
 
@@ -316,35 +480,49 @@ export function EisenhowerView() {
   const filteredTasks = useMemo(() => {
     return tasks
       .filter((task) => {
-        if (task.is_completed) return false
+        if (
+          (!includeCompleted && task.is_completed) ||
+          prefs.tasks[task.id]?.skip ||
+          prefs.tasks[task.id]?.note
+        )
+          return false
         if (projectFilter === '__all__') return true
         if (projectFilter === '__inbox__') return task.project_id === null
         return task.project_id === projectFilter
       })
-      .sort((a, b) => a.order - b.order)
-  }, [tasks, projectFilter])
+      .sort((a, b) =>
+        sort === 'due'
+          ? (a.due_date ?? '9999').localeCompare(b.due_date ?? '9999')
+          : sort === 'priority'
+            ? b.priority - a.priority
+            : sort === 'name'
+              ? a.title.localeCompare(b.title)
+              : a.order - b.order
+      )
+  }, [tasks, projectFilter, prefs, includeCompleted, sort])
 
   const today = useTodayISO()
   const byQuadrant = useMemo(() => {
     const groups: Record<Quadrant, Task[]> = { q1: [], q2: [], q3: [], q4: [] }
-    for (const task of filteredTasks) groups[quadrantFor(task, today)].push(task)
+    for (const task of filteredTasks) groups[quadrantFor(task, today, prefs)].push(task)
     return groups
-  }, [filteredTasks, today])
+  }, [filteredTasks, today, prefs])
 
   const quadrantsMeta = [
     { quadrant: 'q1', badge: 'I', dotColor: '#f43f5e' },
     { quadrant: 'q2', badge: 'II', dotColor: '#f59e0b' },
     { quadrant: 'q3', badge: 'III', dotColor: '#3b82f6' },
-    { quadrant: 'q4', badge: 'IV', dotColor: '#64748b' },
+    { quadrant: 'q4', badge: 'IV', dotColor: isMobile ? '#00c7a0' : '#64748b' },
   ] as const
   const options = quadrantsMeta.map((q) => ({
-    ...q, label: q.badge + ' • ' + t.matrix[`${q.quadrant}Title`],
+    ...q,
+    label: q.badge + ' • ' + t.matrix[`${q.quadrant}Title`],
   }))
 
   function move(id: string, target: Quadrant) {
     const task = tasks.find((item) => item.id === id)
-    if (task && quadrantFor(task, today) !== target) {
-      updateTask(id, moveToQuadrant(task, target, today))
+    if (task && quadrantFor(task, today, prefs) !== target) {
+      updateTask(id, moveToQuadrant(task, target, today, prefs))
     }
   }
 
@@ -354,8 +532,7 @@ export function EisenhowerView() {
   )
 
   const inspectingTask = useMemo(
-    () =>
-      inspectingTaskId ? (tasks.find((item) => item.id === inspectingTaskId) ?? null) : null,
+    () => (inspectingTaskId ? (tasks.find((item) => item.id === inspectingTaskId) ?? null) : null),
     [tasks, inspectingTaskId]
   )
 
@@ -382,7 +559,7 @@ export function EisenhowerView() {
     addTask({
       title,
       project_id,
-      ...moveToQuadrant({ priority: 0, due_date: null }, target, today),
+      ...moveToQuadrant({ priority: 0, due_date: null }, target, today, prefs),
     })
   }
 
@@ -394,65 +571,210 @@ export function EisenhowerView() {
       onDragCancel={() => setDraggingId(null)}
     >
       <section className="flex h-full min-w-0 flex-1 flex-col bg-background">
-        <header className="flex min-h-[52px] shrink-0 flex-wrap items-center justify-between gap-2 border-b border-border/80 px-4 py-2 sm:px-5">
-          <div className="flex items-center gap-2.5">
-            <Button
-              variant="ghost"
-              size="icon-sm"
-              className="md:hidden"
-              onClick={() => setSidebarOpen(true)}
-              aria-label={t.common.menu}
-            >
-              <Menu className="h-5 w-5" />
-            </Button>
-            <LayoutGrid className="h-4.5 w-4.5 text-primary" />
-            <div>
-              <h1 className="text-[15px] font-semibold tracking-tight text-foreground sm:text-base">
-                {t.matrix.title}
-              </h1>
-              <p className="hidden text-[11px] text-muted-foreground sm:block">
-                {t.matrix.subtitle}
-              </p>
+        <Dialog
+          open={isMobile ? guide : prefs.matrixIntro}
+          onOpenChange={(open) => (isMobile ? showGuide(open) : configure({ matrixIntro: open }))}
+        >
+          <DialogContent className="max-w-sm">
+            <DialogTitle>{t.matrix.title}</DialogTitle>
+            <DialogDescription>{t.matrix.subtitle}</DialogDescription>
+            <div className="grid grid-cols-2 gap-2">
+              {quadrantsMeta.map(({ quadrant, dotColor }) => (
+                <div
+                  className="rounded-xl border border-t-4 p-3 text-xs"
+                  style={{ borderTopColor: dotColor }}
+                  key={quadrant}
+                >
+                  <strong>{t.matrix[`${quadrant}Title`]}</strong>
+                  <p className="mt-1 text-muted-foreground">{t.matrix[`${quadrant}Sub`]}</p>
+                </div>
+              ))}
             </div>
-          </div>
+            <p className="text-sm">{m('matrixTip')}</p>
+            <Button
+              onClick={() => (isMobile ? showGuide(false) : configure({ matrixIntro: false }))}
+            >
+              {t.common.close}
+            </Button>
+          </DialogContent>
+        </Dialog>
+        {isMobile ? (
+          <header className="phone-head">
+            <h1>{m('matrixName')}</h1>
+            <button aria-label={t.nav.more} onClick={() => setMore(!more)}>
+              <EllipsisVertical />
+            </button>
+          </header>
+        ) : (
+          <header className="flex min-h-[52px] shrink-0 flex-wrap items-center justify-between gap-2 border-b border-border/80 px-4 py-2 sm:px-5">
+            <div className="flex items-center gap-2.5">
+              <Button
+                variant="ghost"
+                size="icon-sm"
+                className="md:hidden"
+                onClick={() => setSidebarOpen(true)}
+                aria-label={t.common.menu}
+              >
+                <Menu className="h-5 w-5" />
+              </Button>
+              <LayoutGrid className="h-4.5 w-4.5 text-primary" />
+              <div>
+                <h1 className="text-[15px] font-semibold tracking-tight text-foreground sm:text-base">
+                  {t.matrix.title}
+                </h1>
+                <p className="hidden text-[11px] text-muted-foreground sm:block">
+                  {t.matrix.subtitle}
+                </p>
+              </div>
+            </div>
 
-          <div className="w-44">
-            <Select value={projectFilter} onValueChange={setProjectFilter}>
-              <SelectTrigger className="h-8 text-xs">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="__all__">{t.matrix.allProjects}</SelectItem>
-                <SelectItem value="__inbox__">{t.nav.inbox}</SelectItem>
-                {projects.map((p) => (
-                  <SelectItem key={p.id} value={p.id}>
-                    {p.name}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
-        </header>
+            <div className="w-44">
+              <Select value={projectFilter} onValueChange={setProjectFilter}>
+                <SelectTrigger className="h-8 text-xs">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="__all__">{t.matrix.allProjects}</SelectItem>
+                  <SelectItem value="__inbox__">{t.nav.inbox}</SelectItem>
+                  {projects.map((p) => (
+                    <SelectItem key={p.id} value={p.id}>
+                      {p.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+          </header>
+        )}
+        {isMobile && !expanded && (
+          <button
+            aria-label={t.nav.newTask}
+            className="phone-fab"
+            onClick={() => useUiStore.getState().setMobileQuickAddOpen(true)}
+          >
+            <Plus />
+          </button>
+        )}
+        {(!isMobile || more) && (
+          <details className="prefs px-4 overflow-auto" open={isMobile}>
+            <summary>
+              {m('filters')} · {m('sort')}
+            </summary>
+            {isMobile && (
+              <div className="w-44">
+                <Select value={projectFilter} onValueChange={setProjectFilter}>
+                  <SelectTrigger className="h-8 text-xs">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="__all__">{t.matrix.allProjects}</SelectItem>
+                    <SelectItem value="__inbox__">{t.nav.inbox}</SelectItem>
+                    {projects.map((p) => (
+                      <SelectItem key={p.id} value={p.id}>
+                        {p.name}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+            )}
+            <button
+              className="pill"
+              onClick={() => (isMobile ? showGuide(true) : configure({ matrixIntro: true }))}
+            >
+              {m('guide')}
+            </button>
+            <div className="pref-row">
+              <label>
+                {t.nav.completed}{' '}
+                <input
+                  type="checkbox"
+                  checked={includeCompleted}
+                  onChange={(e) => include(e.target.checked)}
+                />
+              </label>
+              <select aria-label={m('sort')} value={sort} onChange={(e) => sortBy(e.target.value)}>
+                <option value="order">{t.common.none}</option>
+                <option value="due">{t.tasks.dueDate}</option>
+                <option value="priority">{t.tasks.changePriority}</option>
+                <option value="name">{m('label')}</option>
+              </select>
+            </div>
+            <div className="pref-row">
+              <label>
+                {m('urgent')} ({t.common.daysShort}){' '}
+                <input
+                  type="number"
+                  className="w-16"
+                  min={0}
+                  max={30}
+                  value={prefs.urgency}
+                  onChange={(e) => configure({ urgency: +e.target.value })}
+                />
+              </label>
+              <label>
+                {t.tasks.changePriority}{' '}
+                <select
+                  value={prefs.importance}
+                  onChange={(e) => configure({ importance: +e.target.value })}
+                >
+                  {[3, 2, 1].map((n) => (
+                    <option key={n} value={n}>
+                      P{4 - n}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            </div>
+          </details>
+        )}
 
-        <div className="flex-1 overflow-y-auto p-4 sm:p-5">
-          <div className="mx-auto grid h-full min-h-[560px] max-w-6xl gap-4 md:grid-cols-2">
-            {quadrantsMeta.map(({ quadrant, badge, dotColor }) => (
-              <QuadrantBox
-                key={quadrant}
-                quadrant={quadrant}
-                badgeLabel={badge}
-                title={t.matrix[`${quadrant}Title`]}
-                subtitle={t.matrix[`${quadrant}Sub`]}
-                accentColor={dotColor}
-                tasks={byQuadrant[quadrant]}
-                projectMap={projectMap}
-                quadrantsMeta={options}
-                onSelectTask={setInspectingTaskId}
-                onToggleComplete={toggleTaskComplete}
-                onMove={move}
-                onQuickAdd={handleQuickAdd}
-              />
-            ))}
+        <div className="matrix-body flex-1 overflow-y-auto p-4 sm:p-5">
+          {expanded && (
+            <div className="mb-2 flex justify-between">
+              <button className="pill" onClick={() => expand(null)}>
+                ← {t.matrix.title}
+              </button>
+            </div>
+          )}
+          <div
+            className={cn(
+              'mx-auto grid h-full min-h-[560px] max-w-6xl gap-2 md:gap-4',
+              expanded ? 'grid-cols-1' : 'grid-cols-2'
+            )}
+          >
+            {quadrantsMeta
+              .filter((q) => !expanded || q.quadrant === expanded)
+              .map(({ quadrant, badge, dotColor }) => (
+                <QuadrantBox
+                  key={quadrant}
+                  quadrant={quadrant}
+                  badgeLabel={badge}
+                  title={t.matrix[`${quadrant}Title`]}
+                  expanded={expanded === quadrant}
+                  expand={() => expand(expanded ? null : quadrant)}
+                  subtitle={
+                    prefs.importance === 2 && prefs.urgency === 2
+                      ? t.matrix[`${quadrant}Sub`]
+                      : (quadrant === 'q1' || quadrant === 'q2'
+                          ? 'P1–P' + (4 - prefs.importance)
+                          : 'P' + (5 - prefs.importance) + '–P4') +
+                        ' · ' +
+                        (quadrant === 'q1' || quadrant === 'q3' ? '≤ ' : '> ') +
+                        prefs.urgency +
+                        ' ' +
+                        t.common.daysShort
+                  }
+                  accentColor={dotColor}
+                  tasks={byQuadrant[quadrant]}
+                  projectMap={projectMap}
+                  quadrantsMeta={options}
+                  onSelectTask={setInspectingTaskId}
+                  onToggleComplete={toggleTaskComplete}
+                  onMove={move}
+                  onQuickAdd={handleQuickAdd}
+                />
+              ))}
           </div>
         </div>
 
@@ -464,15 +786,26 @@ export function EisenhowerView() {
                 !reduceMotion && 'scale-[1.03] -rotate-[0.75deg] transition-transform'
               )}
             >
-              <p className="truncate text-xs font-semibold text-foreground">
-                {draggingTask.title}
-              </p>
+              <p className="truncate text-xs font-semibold text-foreground">{draggingTask.title}</p>
             </div>
           )}
         </DragOverlay>
 
+        {isMobile && (
+          <PhonePage
+            sheet={!prefs.page}
+            open={!!inspectingTask}
+            close={() => setInspectingTaskId(null)}
+          >
+            <TaskDetailPanel
+              key={inspectingTask?.id}
+              task={inspectingTask}
+              onClose={() => setInspectingTaskId(null)}
+            />
+          </PhonePage>
+        )}
         <Sheet
-          open={inspectingTask !== null}
+          open={!isMobile && inspectingTask !== null}
           onOpenChange={(open) => {
             if (!open) setInspectingTaskId(null)
           }}
@@ -481,10 +814,7 @@ export function EisenhowerView() {
             side={isMobile ? 'bottom' : 'right'}
             showHandle={isMobile}
             onSwipeClose={() => setInspectingTaskId(null)}
-            className={cn(
-              'p-0',
-              isMobile ? 'h-[88dvh] overflow-hidden' : 'w-full max-w-md'
-            )}
+            className={cn('p-0', isMobile ? 'h-[88dvh] overflow-hidden' : 'w-full max-w-md')}
           >
             <SheetTitle className="sr-only">{t.nav.tasks}</SheetTitle>
             <SheetDescription className="sr-only">{t.matrix.title}</SheetDescription>

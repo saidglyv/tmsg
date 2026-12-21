@@ -1,3 +1,4 @@
+import { isTwelveHourClock } from '@/lib/date-utils'
 import {
   AlertCircle,
   CheckCircle2,
@@ -47,7 +48,7 @@ export function SyncStatusIndicator({ onOpenAuth }: SyncStatusIndicatorProps) {
       return new Date(iso).toLocaleTimeString(locale, {
         hour: '2-digit',
         minute: '2-digit',
-        hour12: timeFormat === '12h',
+        hour12: isTwelveHourClock(timeFormat),
       })
     } catch {
       return ''
@@ -83,16 +84,14 @@ export function SyncStatusIndicator({ onOpenAuth }: SyncStatusIndicatorProps) {
     Icon = isOnline ? CloudOff : WifiOff
   } else if (status === 'syncing') {
     label = t.sync.syncing
-    tooltip =
-      pendingCount > 0 ? `${t.sync.pendingQueue}: ${pendingCount}` : t.sync.syncing
+    tooltip = pendingCount > 0 ? `${t.sync.pendingQueue}: ${pendingCount}` : t.sync.syncing
     dotClass = 'bg-primary animate-pulse'
     textClass = 'text-primary'
     Icon = RefreshCw
     iconSpin = true
   } else if (!isOnline || status === 'offline') {
     label = pendingCount > 0 ? `${t.sync.offline} (${pendingCount})` : t.sync.offline
-    tooltip =
-      pendingCount > 0 ? `${t.sync.pendingQueue}: ${pendingCount}` : t.sync.offline
+    tooltip = pendingCount > 0 ? `${t.sync.pendingQueue}: ${pendingCount}` : t.sync.offline
     dotClass = 'bg-amber-400'
     textClass = 'text-amber-500 dark:text-amber-400'
     Icon = WifiOff

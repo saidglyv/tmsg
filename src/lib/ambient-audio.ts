@@ -6,6 +6,7 @@ class AmbientAudioEngine {
   private activeNodes: AudioNode[] = []
   private currentType: AmbientNoiseType = 'off'
   private volume = 0.35
+  private buffers = new Map<string, AudioBuffer>()
 
   private ensureContext(): AudioContext | null {
     if (typeof window === 'undefined') return null
@@ -20,7 +21,7 @@ class AmbientAudioEngine {
       this.masterGain.connect(this.ctx.destination)
     }
     if (this.ctx.state === 'suspended') {
-      void this.ctx.resume()
+      void this.ctx.resume().catch(() => undefined)
     }
     return this.ctx
   }
@@ -48,6 +49,9 @@ class AmbientAudioEngine {
     kind: 'white' | 'brown' | 'pink',
     durationSec = 4
   ): AudioBuffer {
+    const key = kind + ':' + durationSec
+    const cached = this.buffers.get(key)
+    if (cached) return cached
     const sampleRate = ctx.sampleRate
     const length = sampleRate * durationSec
     const buffer = ctx.createBuffer(2, length, sampleRate)
@@ -78,9 +82,9 @@ class AmbientAudioEngine {
           const white = Math.random() * 2 - 1
           b0 = 0.99886 * b0 + white * 0.0555179
           b1 = 0.99332 * b1 + white * 0.0750759
-          b2 = 0.96900 * b2 + white * 0.153852
-          b3 = 0.86650 * b3 + white * 0.3104856
-          b4 = 0.55000 * b4 + white * 0.5329522
+          b2 = 0.969 * b2 + white * 0.153852
+          b3 = 0.8665 * b3 + white * 0.3104856
+          b4 = 0.55 * b4 + white * 0.5329522
           b5 = -0.7616 * b5 - white * 0.016898
           const sample = (b0 + b1 + b2 + b3 + b4 + b5 + b6 + white * 0.5362) * 0.075
           b6 = white * 0.115926
@@ -89,6 +93,8 @@ class AmbientAudioEngine {
       }
     }
 
+    if (this.buffers.size >= 3) this.buffers.clear()
+    this.buffers.set(key, buffer)
     return buffer
   }
 

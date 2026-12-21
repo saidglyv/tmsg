@@ -1,0 +1,160 @@
+:root {
+  --mobile-gap: 16px;
+  --touch: 44px;
+  --mobile-radius: var(--card-radius);
+  --inset-b: env(safe-area-inset-bottom, 0px);
+}
+.prefs {
+  font-size: 0.875rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.prefs h3 {
+  font-weight: 650;
+  margin: 1rem 0 0.55rem;
+  font-size: 0.8rem;
+  color: var(--muted-foreground);
+}
+.prefs :is(select, input:not([type='checkbox'], [type='radio'], [type='range']), textarea),
+.pill {
+  min-width: 0;
+  max-width: 100%;
+  border: 1px solid var(--border);
+  background: var(--card);
+  padding: 0.55rem 0.75rem;
+  border-radius: var(--control-radius);
+  color: var(--foreground);
+  font-size: 0.825rem;
+}
+.prefs :is(input, select):focus {
+  outline: 2px solid var(--primary);
+  outline-offset: 1px;
+}
+.prefs summary {
+  cursor: pointer;
+  padding: 0.75rem 0;
+  font-weight: 550;
+}
+.prefs button:disabled {
+  opacity: 0.35;
+}
+.prefs .pill[aria-pressed='true'],
+.pill:hover {
+  background: color-mix(in srgb, var(--primary) 15%, var(--background));
+  border-color: var(--primary);
+}
+.pref-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.55rem;
+  min-height: var(--touch);
+  padding: 0.25rem 0.4rem;
+  font-size: 0.84rem;
+  border-bottom: 1px solid color-mix(in srgb, var(--border) 60%, transparent);
+  overflow-wrap: anywhere;
+}
+.pref-row :is(input, select) {
+  max-width: 60%;
+}
+.pref-row button:not([role='switch']) {
+  padding: 0.45rem 0.3rem;
+}
+.pill {
+  display: inline-flex;
+  gap: 0.375rem;
+  align-items: center;
+  justify-content: center;
+  line-height: 1.2;
+}
+.card-stack {
+  padding: var(--mobile-gap);
+  background: var(--card);
+  border-radius: var(--mobile-radius);
+  border: 1px solid var(--border);
+}
+@media (max-width: 767px) {
+  .safe-area-app {
+    padding-top: env(safe-area-inset-top, 0px);
+  }
+  .density-sidebar-item {
+    min-height: var(--touch);
+  }
+  .prefs button:not([role='switch']) {
+    min-height: 38px;
+  }
+  .safe-area-app header > div {
+    min-width: 0;
+  }
+  .safe-area-app main header {
+    padding-inline: 0.65rem;
+  }
+  .safe-area-app main h1 {
+    font-size: 1.05rem;
+  }
+  .safe-area-app nav[aria-label] button {
+    min-height: 58px;
+  }
+  .quick-panel {
+    max-height: calc(var(--keyboard-height, 100dvh) - env(safe-area-inset-top) - 12px) !important;
+    bottom: var(--keyboard-offset, 0) !important;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+  .quick-panel form {
+    padding-bottom: max(1rem, var(--inset-b));
+  }
+  .quick-panel input {
+    font-size: 16px;
+  }
+  .mobile-settings {
+    width: 100vw !important;
+    max-width: none !important;
+    height: 100dvh !important;
+    max-height: none !important;
+    border-radius: 0 !important;
+    border: 0 !important;
+    padding-top: env(safe-area-inset-top) !important;
+    padding-bottom: var(--inset-b) !important;
+  }
+  .mobile-settings > button {
+    margin-top: env(safe-area-inset-top);
+  }
+}
+
+[data-scene='plain'] {
+  --scene: none;
+}
+[data-scene='photo'] {
+  --scene: var(--local-picture);
+}
+[data-scene='spring'] {
+  --scene:
+    radial-gradient(ellipse at 10% 10%, #f5fac3, transparent 55%),
+    radial-gradient(ellipse at 85% 85%, #92dace, transparent 60%),
+    linear-gradient(130deg, #9ee2b7, #5fa8ce);
+}
+[data-scene='autumn'] {
+  --scene:
+    radial-gradient(ellipse at 10% 15%, #ffe0a1, transparent 65%),
+    radial-gradient(ellipse at 90% 90%, #973166, transparent 70%),
+    linear-gradient(130deg, #bc6869, #ee9652);
+}
+[data-scene='city'] {
+  --scene: url('/skyline.svg');
+}
+.scene-preview {
+  background: var(--background) var(--scene) center bottom/cover;
+}
+html[data-scene] .safe-area-app main > section,
+html[data-scene] .workspace-scene,
+.workspace-scene[data-scene] {
+  background-image:
+    linear-gradient(
+      color-mix(in srgb, var(--background) 84%, transparent),
+      color-mix(in srgb, var(--background) 65%, transparent)
+    ),
+    var(--scene);
+  background-size: cover;
+  background-position: center bottom;
+}

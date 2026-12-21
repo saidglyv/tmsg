@@ -1,5 +1,6 @@
-import { getTodayISO, parseISODate, timeStringToMinutes } from '@/lib/date-utils'
-import { notifyMorningDigest, notifyTaskDue } from '@/lib/notifications'
+import { eventAlarms, digestsForDay, reminderTimes, playTone } from './signals'
+import { getTodayISO } from '@/lib/date-utils'
+import { sendSystemNotification, notifyMorningDigest, notifyTaskDue } from '@/lib/notifications'
 import { useSettingsStore } from '@/stores/useSettingsStore'
 import type { Task } from '@/types'
 
@@ -58,59 +59,44 @@ export function startTaskReminderScheduler(getTasks: () => Task[]): () => void {
 
   const checkDueTasks = () => {
     const settings = useSettingsStore.getState().cloud
-    if (!settings.notificationsEnabled) return
+    if (!settings.notificationsEnabled || window.TmsgNative) return
 
     const now = new Date()
     const todayISO = getTodayISO(now)
-    const nowMinutes = now.getHours() * 60 + now.getMinutes()
     const tasks = getTasks()
     let updated = false
 
-    // 1. Morning daily digest check
-    if (settings.morningDigestEnabled) {
-      const digestMin = timeStringToMinutes(settings.morningDigestTime)
-      if (
-        digestMin !== null &&
-        nowMinutes >= digestMin &&
-        nowMinutes <= digestMin + 15 &&
-        getLastDigestDate() !== todayISO
-      ) {
-        setLastDigestDate(todayISO)
-        const todayTaskCount = tasks.filter(
-          (t) => !t.is_completed && t.due_date !== null && t.due_date <= todayISO
-        ).length
-        if (todayTaskCount > 0) {
-          void notifyMorningDigest(todayTaskCount)
-        }
+    const due = digestsForDay(tasks, settings, todayISO)
+      .filter((d) => now.getTime() >= d.at && now.getTime() - d.at < 900000)
+      .at(-1)
+    if (due && getLastDigestDate() !== String(due.at)) {
+      setLastDigestDate(String(due.at))
+      void notifyMorningDigest(due.count)
+    }
+
+    for (const alarm of eventAlarms(settings, todayISO)) {
+      const key = alarm.id + '|' + alarm.at
+      if (+now < alarm.at || +now - alarm.at > 60000 || notifiedKeys.has(key)) continue
+      updated = true
+      notifiedKeys.add(key)
+      playTone(alarm.tone)
+      void sendSystemNotification('tmsg', alarm.title)
+    }
+    for (const task of tasks) {
+      for (const timestamp of reminderTimes(task, settings)) {
+        const diff = now.getTime() - timestamp
+        const key = task.id + '|' + timestamp
+        if (diff < 0 || diff > TRIGGER_WINDOW_MINUTES * 60000 || notifiedKeys.has(key)) continue
+        notifiedKeys.add(key)
+        updated = true
+        playTone(
+          task.priority === 3
+            ? (settings.mobile.alarmHigh ?? settings.mobile.alarm)
+            : settings.mobile.alarm
+        )
+        void notifyTaskDue(task)
       }
     }
-
-    // 2. Per-task reminder check (supports 0, 5, 15, 30 min offset, including across midnight)
-    const offsetMs = settings.defaultReminderOffsetMin * 60_000
-    const windowMs = TRIGGER_WINDOW_MINUTES * 60_000
-    const nowMs = now.getTime()
-
-    for (const task of tasks) {
-      if (task.is_completed) continue
-      if (!task.due_date || !task.due_time) continue
-
-      const dueDateObj = parseISODate(task.due_date)
-      const dueMinutes = timeStringToMinutes(task.due_time)
-      if (!dueDateObj || dueMinutes === null) continue
-
-      dueDateObj.setHours(Math.floor(dueMinutes / 60), dueMinutes % 60, 0, 0)
-      const triggerMs = dueDateObj.getTime() - offsetMs
-      const deltaMs = nowMs - triggerMs
-      if (deltaMs < 0 || deltaMs > windowMs) continue
-
-      const key = `${task.id}|${task.due_date}|${task.due_time}|${settings.defaultReminderOffsetMin}`
-      if (notifiedKeys.has(key)) continue
-
-      notifiedKeys.add(key)
-      updated = true
-      void notifyTaskDue(task)
-    }
-
     if (updated) {
       saveNotifiedKeys(notifiedKeys)
     }

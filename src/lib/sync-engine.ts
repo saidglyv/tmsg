@@ -1,9 +1,8 @@
-import type {
-  RealtimeChannel,
-  Session,
-} from '@supabase/supabase-js'
+import { mergeOrganizer } from './mobile-model'
+import type { RealtimeChannel, Session } from '@supabase/supabase-js'
 import { getDictionary } from '@/i18n'
 import {
+  adoptLocalFiles,
   clearAllIdbStores,
   enqueueMissingItems,
   finishQueueAttempt,
@@ -64,10 +63,7 @@ export interface SyncStoreAdapter {
   whenHydrated: () => Promise<void>
   prepareLocalForCloudMerge: (remote: RemoteDataset) => LocalSnapshot
   resetLocalWorkspaceForAccountSwitch: () => void
-  mergeRemoteDataset: (
-    remote: RemoteDataset,
-    pendingKeys: ReadonlySet<string>
-  ) => void
+  mergeRemoteDataset: (remote: RemoteDataset, pendingKeys: ReadonlySet<string>) => void
   applyRemoteProject: (row: DbProjectRow | null, deletedId?: string) => void
   applyRemoteTask: (row: DbTaskRow | null, deletedId?: string) => void
   applyRemoteHabit: (row: DbHabitRow | null, deletedId?: string) => void
@@ -139,8 +135,10 @@ export function localizeAuthError(message: string): string {
 }
 
 function byPriority(a: SyncQueueItem, b: SyncQueueItem): number {
-  return TABLE_PRIORITY[a.table] - TABLE_PRIORITY[b.table] ||
+  return (
+    TABLE_PRIORITY[a.table] - TABLE_PRIORITY[b.table] ||
     Date.parse(a.updatedAt) - Date.parse(b.updatedAt)
+  )
 }
 
 async function loadRows<T>(scope: SessionScope, table: SyncTableName): Promise<T[]> {
@@ -148,9 +146,13 @@ async function loadRows<T>(scope: SessionScope, table: SyncTableName): Promise<T
   if (!supabase) return rows
   // Advance by the actual response length, even on projects with a smaller API cap.
   while (!scope.signal.aborted) {
-    const { data, error } = await supabase.from(table).select('*')
-      .eq('user_id', scope.userId).order('id')
-      .range(rows.length, rows.length + 999).abortSignal(scope.signal)
+    const { data, error } = await supabase
+      .from(table)
+      .select('*')
+      .eq('user_id', scope.userId)
+      .order('id')
+      .range(rows.length, rows.length + 999)
+      .abortSignal(scope.signal)
     if (error) throw error
     if (!data.length) break
     rows.push(...(data as T[]))
@@ -162,6 +164,7 @@ interface SessionScope {
   userId: string
   signal: AbortSignal
   needsPull?: boolean
+  adoptingLocal?: boolean
 }
 
 class OfflineSyncEngine {
@@ -221,16 +224,19 @@ class OfflineSyncEngine {
         void this.applySession(session)
       })
       unsubscribe = () => data.subscription.unsubscribe()
-      void supabase.auth.getSession().then(({ data, error }) => {
-        if (initial.aborted) return
-        if (error) throw error
-        return this.applySession(data.session)
-      }).catch((error) => {
-        if (!initial.aborted) {
-          state.setAuthInitialized(true)
-          this.reportError(error)
-        }
-      })
+      void supabase.auth
+        .getSession()
+        .then(({ data, error }) => {
+          if (initial.aborted) return
+          if (error) throw error
+          return this.applySession(data.session)
+        })
+        .catch((error) => {
+          if (!initial.aborted) {
+            state.setAuthInitialized(true)
+            this.reportError(error)
+          }
+        })
     } else {
       state.setAuthInitialized(true)
       state.setStatus('local')
@@ -267,7 +273,7 @@ class OfflineSyncEngine {
       await this.adapter?.whenHydrated()
       if (signal.aborted) return
       // Read the old localStorage marker as well as the durable IDB copy.
-      const owner = this.owner ?? (await idbStorage.getItem(LAST_SYNCED_USER_ID_KEY) || null)
+      const owner = this.owner ?? ((await idbStorage.getItem(LAST_SYNCED_USER_ID_KEY)) || null)
       if (signal.aborted) return
       this.owner = owner
       await migrateLegacyQueue(owner)
@@ -275,15 +281,21 @@ class OfflineSyncEngine {
       const pending = userId ? await getAllSyncQueueItems(userId) : []
       if (signal.aborted) return
 
+      const adoptingLocal = !this.owner && !!userId && state.localOnlyMode
+      if (adoptingLocal && userId) {
+        await adoptLocalFiles(userId)
+        if (signal.aborted) return
+      }
       if (this.owner !== userId) {
-        useSettingsStore.getState().resetCloudSettings(displayName)
+        const settings = useSettingsStore.getState()
+        settings.resetCloudSettings(displayName, adoptingLocal ? settings.cloud.mobile : undefined)
         if (this.owner) this.adapter?.resetLocalWorkspaceForAccountSwitch()
         this.owner = userId
         await idbStorage.setItem(LAST_SYNCED_USER_ID_KEY, userId ?? '')
         if (signal.aborted) return
       }
       if (userId) {
-        const scope = { userId, signal }
+        const scope: SessionScope = { userId, signal, adoptingLocal }
         this.scope = scope
         // Replay unacknowledged edits on this device even if the network is down.
         for (const item of pending.sort(byPriority)) {
@@ -312,10 +324,7 @@ class OfflineSyncEngine {
     state.setStatus(isLikelyNetworkError(error) ? 'offline' : 'error')
   }
 
-  async signInWithPassword(
-    email: string,
-    password: string
-  ): Promise<{ error: string | null }> {
+  async signInWithPassword(email: string, password: string): Promise<{ error: string | null }> {
     const dict = getDictionary(useSettingsStore.getState().cloud.language)
     if (!supabase) {
       return { error: dict.auth.notConfigured }
@@ -437,7 +446,7 @@ class OfflineSyncEngine {
     const signal = this.epoch.signal
     await clearAllIdbStores()
     if (signal.aborted) return false
-    useSettingsStore.getState().resetFactorySettings()
+    useSettingsStore.getState().resetFactorySettings(true)
     this.adapter?.resetLocalWorkspaceForAccountSwitch()
     useSyncStore.getState().setLocalOnlyMode(true)
     return true
@@ -496,12 +505,7 @@ class OfflineSyncEngine {
     this.enqueue('habits', habit.id, row)
   }
 
-  enqueueHabitLogUpsert(
-    habitId: string,
-    logDate: string,
-    count: number,
-    updatedAt: string
-  ): void {
+  enqueueHabitLogUpsert(habitId: string, logDate: string, count: number, updatedAt: string): void {
     const deletedAt = count <= 0 ? updatedAt : null
     const row = habitLogToDbRow(habitId, logDate, count, updatedAt, deletedAt)
     this.enqueue('habit_logs', makeHabitLogId(habitId, logDate), row)
@@ -538,15 +542,17 @@ class OfflineSyncEngine {
     if (this.inFlightFlushPromise) return this.inFlightFlushPromise
     if (this.flushTimer !== null) window.clearTimeout(this.flushTimer)
     this.flushTimer = null
-    const flight = this.sendQueuedChanges(scope).catch((error) => {
-      if (!scope.signal.aborted) this.reportError(error)
-      return false
-    }).then((success) => {
-      if (scope.signal.aborted) return false
-      this.inFlightFlushPromise = null
-      if (success && scope.needsPull && !this.fullSync) void this.syncNow()
-      return success
-    })
+    const flight = this.sendQueuedChanges(scope)
+      .catch((error) => {
+        if (!scope.signal.aborted) this.reportError(error)
+        return false
+      })
+      .then((success) => {
+        if (scope.signal.aborted) return false
+        this.inFlightFlushPromise = null
+        if (success && scope.needsPull && !this.fullSync) void this.syncNow()
+        return success
+      })
     this.inFlightFlushPromise = flight
     return flight
   }
@@ -565,7 +571,8 @@ class OfflineSyncEngine {
       if (item.failed) continue
       const onConflict = item.table === 'user_settings' ? 'user_id' : 'user_id,id'
       try {
-        const { error, status, data } = await supabase.from(item.table)
+        const { error, status, data } = await supabase
+          .from(item.table)
           .upsert({ ...item.payload, user_id: userId }, { onConflict })
           .select('updated_at')
           .abortSignal(signal)
@@ -614,12 +621,14 @@ class OfflineSyncEngine {
     const scope = this.scope
     if (!scope || !useSyncStore.getState().isOnline) return Promise.resolve()
     if (this.fullSync) return this.fullSync
-    const sync = this.synchronize(scope).catch((error) => {
-      if (!scope.signal.aborted) this.reportError(error)
-    }).finally(() => {
-      if (scope.signal.aborted) return
-      this.fullSync = null
-    })
+    const sync = this.synchronize(scope)
+      .catch((error) => {
+        if (!scope.signal.aborted) this.reportError(error)
+      })
+      .finally(() => {
+        if (scope.signal.aborted) return
+        this.fullSync = null
+      })
     this.fullSync = sync
     return sync
   }
@@ -638,13 +647,17 @@ class OfflineSyncEngine {
       loadRows<DbHabitRow>(scope, 'habits'),
       loadRows<DbHabitLogRow>(scope, 'habit_logs'),
       loadRows<DbFocusSessionRow>(scope, 'focus_sessions'),
-      supabase.from('user_settings').select('*').eq('user_id', userId)
-        .abortSignal(signal).maybeSingle(),
+      supabase.from('user_settings').select('*').eq('user_id', userId).abortSignal(signal).maybeSingle(),
     ])
     if (signal.aborted) return
     if (settings.error) throw settings.error
     const remote: RemoteDataset = {
-      projects, tasks, habits, habitLogs, focusSessions, userSettings: settings.data,
+      projects,
+      tasks,
+      habits,
+      habitLogs,
+      focusSessions,
+      userSettings: settings.data,
     }
     const queued = await getAllSyncQueueItems(userId)
     if (signal.aborted) return
@@ -656,12 +669,22 @@ class OfflineSyncEngine {
       const row = remote.userSettings
       if (row && (!cloudUpdatedAt || Date.parse(row.updated_at) >= Date.parse(cloudUpdatedAt))) {
         this.adapter.applyRemoteSettings(row)
+        if (scope.adoptingLocal) {
+          const state = useSettingsStore.getState()
+          const merged = mergeOrganizer(cloud.mobile, state.cloud.mobile)
+          if (JSON.stringify(merged) !== JSON.stringify(state.cloud.mobile))
+            state.updateCloudSettings({ mobile: merged })
+        }
       } else {
-        changes.push(mutation(userId, 'user_settings', userId, {
-          settings: cloud, updated_at: cloudUpdatedAt ?? new Date().toISOString(),
-        }))
+        changes.push(
+          mutation(userId, 'user_settings', userId, {
+            settings: cloud,
+            updated_at: cloudUpdatedAt ?? new Date().toISOString(),
+          })
+        )
       }
     }
+    scope.adoptingLocal = false
     this.adapter.mergeRemoteDataset(remote, pending)
     await enqueueMissingItems(changes)
     if (signal.aborted) return
@@ -684,12 +707,14 @@ class OfflineSyncEngine {
         if (!('user_id' in row) || row.user_id !== userId) return
         const id = table === 'user_settings' ? userId : 'id' in row ? row.id : null
         if (typeof id !== 'string') return
-        void getSyncQueueItem(makeQueueKey(userId, table, id)).then((pending) => {
-          if (signal.aborted || pending) return
-          this.applyRow(table, removed ? null : row, id)
-        }).catch((error) => {
-          if (!signal.aborted) this.reportError(error)
-        })
+        void getSyncQueueItem(makeQueueKey(userId, table, id))
+          .then((pending) => {
+            if (signal.aborted || pending) return
+            this.applyRow(table, removed ? null : row, id)
+          })
+          .catch((error) => {
+            if (!signal.aborted) this.reportError(error)
+          })
       })
     }
     // SUBSCRIBED only confirms transport connectivity.

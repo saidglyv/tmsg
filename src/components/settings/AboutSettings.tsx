@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import { Check, Copy, ExternalLink, RefreshCw } from 'lucide-react'
-import { BrandLogo } from '@/components/ui/brand-logo'
+import { AppLogo } from '@/components/ui/AppLogo'
 import { Button } from '@/components/ui/button'
 import { useTranslation } from '@/i18n/useTranslation'
 import { detectRuntimePlatform } from '@/lib/tauri-runtime'
@@ -13,7 +13,7 @@ import { useSyncStore } from '@/stores/useSyncStore'
 import { useTaskStore } from '@/stores/useTaskStore'
 
 export function AboutSettings() {
-  const { t } = useTranslation()
+  const { t, m } = useTranslation()
   const cloud = useSettingsStore((s) => s.cloud)
   const projects = useTaskStore((s) => s.projects)
   const tasks = useTaskStore((s) => s.tasks)
@@ -66,41 +66,34 @@ export function AboutSettings() {
 
   return (
     <div className="space-y-5">
+      <details className="prefs card-stack">
+        <summary>{m('assist')}</summary>
+        <p className="mb-2">{m('tip')}</p>
+        <p className="mb-2">{t.tasks.quickAddPlaceholder}</p>
+        <p className="mb-2">{m('hidden')}</p>
+        <p>{m('help')}</p>
+      </details>
       <div className="rounded-2xl border border-border bg-card/60 p-5">
         <div className="flex items-center gap-3">
-          <BrandLogo size="md" />
+          <AppLogo size="md" />
           <div>
-            <h2 className="text-base font-semibold tracking-tight text-foreground">
-              tmsg
-            </h2>
-            <p className="text-xs text-muted-foreground">
-              {t.settings.aboutTab.aboutDesc}
-            </p>
+            <h2 className="text-base font-semibold tracking-tight text-foreground">tmsg</h2>
+            <p className="text-xs text-muted-foreground">{t.settings.aboutTab.aboutDesc}</p>
           </div>
         </div>
 
         <div className="mt-5 divide-y divide-border/60 text-xs">
           <div className="flex items-center justify-between py-2.5">
-            <span className="text-muted-foreground">
-              {t.settings.aboutTab.versionLabel}
-            </span>
-            <span className="font-mono font-semibold text-foreground">
-              v{APP_VERSION}
-            </span>
+            <span className="text-muted-foreground">{t.settings.aboutTab.versionLabel}</span>
+            <span className="font-mono font-semibold text-foreground">v{APP_VERSION}</span>
           </div>
           <div className="flex items-center justify-between py-2.5">
-            <span className="text-muted-foreground">
-              {t.settings.aboutTab.platformLabel}
-            </span>
+            <span className="text-muted-foreground">{t.settings.aboutTab.platformLabel}</span>
             <span className="font-medium text-foreground">{platformLabel}</span>
           </div>
           <div className="flex items-center justify-between py-2.5">
-            <span className="text-muted-foreground">
-              {t.settings.aboutTab.storageLabel}
-            </span>
-            <span className="font-medium text-foreground">
-              IndexedDB + Supabase Realtime
-            </span>
+            <span className="text-muted-foreground">{t.settings.aboutTab.storageLabel}</span>
+            <span className="font-medium text-foreground">IndexedDB + Supabase Realtime</span>
           </div>
         </div>
 
@@ -114,14 +107,9 @@ export function AboutSettings() {
             className="gap-1.5 text-xs"
           >
             <RefreshCw
-              className={cn(
-                'h-3.5 w-3.5',
-                manualUpdateStatus === 'checking' && 'animate-spin'
-              )}
+              className={cn('h-3.5 w-3.5', manualUpdateStatus === 'checking' && 'animate-spin')}
             />
-            {manualUpdateStatus === 'checking'
-              ? t.updates.checking
-              : t.updates.checkBtn}
+            {manualUpdateStatus === 'checking' ? t.updates.checking : t.updates.checkBtn}
           </Button>
 
           <a
@@ -146,9 +134,7 @@ export function AboutSettings() {
             ) : (
               <Copy className="h-3.5 w-3.5" />
             )}
-            {copiedDiag
-              ? t.settings.aboutTab.diagnosticsCopied
-              : t.settings.aboutTab.copyDiagnosticsBtn}
+            {copiedDiag ? t.settings.aboutTab.diagnosticsCopied : t.settings.aboutTab.copyDiagnosticsBtn}
           </Button>
         </div>
 

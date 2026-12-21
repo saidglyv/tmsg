@@ -8,9 +8,7 @@ let permissionRequestInFlight: Promise<boolean> | null = null
 
 async function ensureTauriNotificationPermission(): Promise<boolean> {
   try {
-    const { isPermissionGranted, requestPermission } = await import(
-      '@tauri-apps/plugin-notification'
-    )
+    const { isPermissionGranted, requestPermission } = await import('@tauri-apps/plugin-notification')
     const granted = await isPermissionGranted()
     if (granted) return true
     const result = await requestPermission()
@@ -39,9 +37,7 @@ async function ensureWebNotificationPermission(promptBrowser: boolean): Promise<
   }
 }
 
-export function ensureNotificationPermission(options?: {
-  promptBrowser?: boolean
-}): Promise<boolean> {
+export function ensureNotificationPermission(options?: { promptBrowser?: boolean }): Promise<boolean> {
   const promptBrowser = options?.promptBrowser ?? false
 
   if (permissionRequestInFlight) {
@@ -70,12 +66,7 @@ export async function sendSystemNotification(
   if (!options?.bypassQuietHours) {
     if (!cloud.notificationsEnabled) return false
     if (
-      isWithinQuietHours(
-        new Date(),
-        cloud.quietHoursEnabled,
-        cloud.quietHoursStart,
-        cloud.quietHoursEnd
-      )
+      isWithinQuietHours(new Date(), cloud.quietHoursEnabled, cloud.quietHoursStart, cloud.quietHoursEnd)
     ) {
       return false
     }
@@ -147,7 +138,10 @@ export async function notifyTaskDue(task: Task): Promise<void> {
   const dict = getDictionary(useSettingsStore.getState().cloud.language)
   const formattedTime = task.due_time ? formatTimeDisplay(task.due_time) : ''
   const body = formattedTime ? `${task.title} • ${formattedTime}` : task.title
-  await sendSystemNotification(dict.notifications.taskReminderTitle, body)
+  await sendSystemNotification(
+    dict.notifications.taskReminderTitle,
+    useSettingsStore.getState().cloud.mobile.privacy ? 'tmsg' : body
+  )
 }
 
 export async function notifyMorningDigest(count: number): Promise<void> {

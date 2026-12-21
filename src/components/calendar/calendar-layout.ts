@@ -30,6 +30,13 @@ export const TIME_SLOTS: ReadonlyArray<TimeSlot> = Array.from(
   }
 )
 
+export const MOBILE_SLOT_HEIGHT = 44
+
+export function droppedTime(top: number, columnTop: number) {
+  const index = Math.round((top - columnTop) / MOBILE_SLOT_HEIGHT)
+  return TIME_SLOTS[Math.max(0, Math.min(TOTAL_SLOTS - 1, index))].time
+}
+
 export interface PositionedCalendarTask {
   task: Task
   startMinutes: number
@@ -86,10 +93,7 @@ export function layoutDayTasks(tasks: Task[]): PositionedCalendarTask[] {
     const laneCount = Math.max(1, laneEnds.length)
     for (const { item, lane } of assigned) {
       const topPx = ((item.startMinutes - START_MINUTES) / SLOT_MINUTES) * SLOT_HEIGHT_PX
-      const heightPx = Math.max(
-        22,
-        (item.durationMinutes / SLOT_MINUTES) * SLOT_HEIGHT_PX
-      )
+      const heightPx = Math.max(22, (item.durationMinutes / SLOT_MINUTES) * SLOT_HEIGHT_PX)
       result.push({
         task: item.task,
         startMinutes: item.startMinutes,

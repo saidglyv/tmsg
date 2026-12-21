@@ -9,7 +9,7 @@ import { useSettingsStore } from '@/stores/useSettingsStore'
 import type { CloudSettings } from '@/types'
 
 const frame = 'flex flex-1 items-start justify-center overflow-hidden rounded-2xl bg-linear-to-br from-primary/15 via-primary/5 to-primary/10'
-const phone = 'flex w-[86%] max-w-[340px] flex-col border-[8px] border-slate-700 bg-slate-50 text-slate-900 shadow-lg'
+const phone = 'flex w-[86%] max-w-[340px] flex-col border-[8px] border-slate-700 bg-background text-foreground shadow-lg'
 const compactFrame = 'min-h-[9.25rem] max-h-[clamp(11rem,32dvh,17rem)]'
 
 export function ModulesPreview({ enabled }: { enabled: CloudSettings['enabledModules'] }) {
@@ -20,13 +20,13 @@ export function ModulesPreview({ enabled }: { enabled: CloudSettings['enabledMod
       <div className={cn(phone, 'h-full rounded-b-[2.5rem] border-t-0')}>
         <div className="relative flex min-h-0 flex-1 flex-col justify-end gap-2.5 overflow-hidden px-4 pb-3">
           {['w-2/3', 'w-4/5', 'w-1/2'].map((width) => (
-            <div key={width} className="flex min-h-9 items-center gap-3 rounded-lg bg-slate-200/65 px-3">
+            <div key={width} className="flex min-h-9 items-center gap-3 rounded-lg bg-muted px-3">
               <span className="size-3 rounded-sm border-2 border-slate-300" />
-              <span className={cn('h-1.5 rounded-full bg-slate-300', width)} />
+              <span className={cn('h-1.5 rounded-full bg-secondary', width)} />
             </div>
           ))}
           {!!overflowModules.length && (
-            <div className="absolute right-3 bottom-2 flex items-center gap-3 rounded-xl border border-slate-200 bg-white px-3 py-2 shadow-md">
+            <div className="absolute right-3 bottom-2 flex items-center gap-3 rounded-xl border border-slate-200 bg-card px-3 py-2 shadow-md">
               <span className="text-xs font-medium">{t.nav.more}</span>
               {overflowModules.map(({ id, icon: Icon }) => (
                 <Icon key={id} className="size-5 animate-[tmsg-pop-in_180ms_ease-out] text-primary" />
@@ -36,11 +36,11 @@ export function ModulesPreview({ enabled }: { enabled: CloudSettings['enabledMod
         </div>
         <div className="flex shrink-0 items-center justify-around border-t border-slate-200 px-2 py-3.5">
           {primaryTabs.map(({ id, icon: Icon }) => (
-            <Icon key={id} className={cn('size-[22px] animate-[tmsg-pop-in_180ms_ease-out]', id === 'tasks' ? 'text-primary' : 'text-slate-500')} />
+            <Icon key={id} className={cn('size-[22px] animate-[tmsg-pop-in_180ms_ease-out]', id === 'tasks' ? 'text-primary' : 'text-muted-foreground')} />
           ))}
-          <MoreHorizontal className={cn('size-[22px]', overflowModules.length ? 'text-primary' : 'text-slate-500')} />
+          <MoreHorizontal className={cn('size-[22px]', overflowModules.length ? 'text-primary' : 'text-muted-foreground')} />
         </div>
-        <span className="mb-2 h-1 w-1/3 shrink-0 self-center rounded-full bg-slate-300" />
+        <span className="mb-2 h-1 w-1/3 shrink-0 self-center rounded-full bg-secondary" />
       </div>
     </div>
   )
@@ -57,8 +57,8 @@ export function ListsPreview({ selected }: { selected: StarterListId[] }) {
   ]
   return (
     <div className={cn(frame, compactFrame)} aria-hidden="true">
-      <div className={cn(phone, 'h-full border-y-0 bg-slate-300')}>
-        <div className="flex h-full w-[87%] flex-col bg-white px-2 py-2 shadow-md">
+      <div className={cn(phone, 'h-full border-y-0 bg-secondary')}>
+        <div className="flex h-full w-[87%] flex-col bg-card px-2 py-2 shadow-md">
           {items.map(({ id, label, icon: Icon, color }, index) => (
             <div
               key={id}
@@ -100,14 +100,14 @@ export function CalendarPreview() {
           </div>
           <div className="grid min-h-0 flex-1 grid-cols-7 grid-rows-7 place-items-center text-[clamp(.625rem,1.6dvh,.875rem)]">
             {days.slice(0, 7).map((iso) => (
-              <span key={iso} className="text-[.85em] text-slate-500">{weekday.format(parseISODate(iso)!).replace(/\.$/, '')}</span>
+              <span key={iso} className="text-[.85em] text-muted-foreground">{weekday.format(parseISODate(iso)!).replace(/\.$/, '')}</span>
             ))}
             {days.map((iso) => (
               <span
                 key={iso}
                 className={cn(
                   'grid aspect-square h-full max-h-8 max-w-full place-items-center rounded-full',
-                  iso.slice(0, 7) !== today.slice(0, 7) && 'text-slate-400',
+                  iso.slice(0, 7) !== today.slice(0, 7) && 'text-muted-foreground',
                   iso === today && 'bg-primary font-semibold text-primary-foreground transition-colors'
                 )}
               >
@@ -115,14 +115,14 @@ export function CalendarPreview() {
               </span>
             ))}
           </div>
-          <div className="space-y-[clamp(.25rem,1.25dvh,.875rem)] rounded-2xl bg-white p-[5%] text-[clamp(.69rem,1.6dvh,.875rem)] font-medium shadow-xs">
+          <div className="space-y-[clamp(.25rem,1.25dvh,.875rem)] rounded-2xl bg-card p-[5%] text-[clamp(.69rem,1.6dvh,.875rem)] font-medium shadow-xs">
             <p className="font-bold">{t.nav.today}</p>
             {t.onboarding.examples.map((label, i) => (
               <div key={label} className="flex items-center gap-2">
                 <span className={cn('size-3.5 shrink-0 rounded border', i ? 'border-slate-400' : 'border-primary bg-primary text-primary-foreground')}>
                   {!i && <Check className="size-3" strokeWidth={3} />}
                 </span>
-                <span className={cn('truncate', !i && 'text-slate-500 line-through')}>{label}</span>
+                <span className={cn('truncate', !i && 'text-muted-foreground line-through')}>{label}</span>
               </div>
             ))}
           </div>
