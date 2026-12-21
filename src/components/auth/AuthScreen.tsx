@@ -14,16 +14,10 @@ import {
   Moon,
   Sun,
 } from 'lucide-react'
-import { BrandLogo } from '@/components/ui/brand-logo'
+import { AppLogo } from '@/components/ui/AppLogo'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { SUPPORTED_LANGUAGES } from '@/i18n'
 import { useTranslation } from '@/i18n/useTranslation'
 import { syncEngine } from '@/lib/sync-engine'
@@ -37,9 +31,10 @@ type AuthTab = 'signin' | 'signup'
 
 interface AuthScreenProps {
   onCancel?: () => void
+  onContinueLocal?: () => void
 }
 
-export function AuthScreen({ onCancel }: AuthScreenProps) {
+export function AuthScreen({ onCancel, onContinueLocal }: AuthScreenProps) {
   const { t, language, setLanguage } = useTranslation()
   const isConfigured = useSyncStore((s) => s.isConfigured)
   const setLocalOnlyMode = useSyncStore((s) => s.setLocalOnlyMode)
@@ -95,21 +90,19 @@ export function AuthScreen({ onCancel }: AuthScreenProps) {
   }
 
   const handleContinueLocally = () => {
+    if (onContinueLocal) return onContinueLocal()
     setLocalOnlyMode(true)
     onCancel?.()
   }
 
   return (
-    <div className="safe-area-x relative flex min-h-dvh w-full flex-col items-center justify-center bg-background px-4 pt-[max(2rem,env(safe-area-inset-top))] pb-[max(2rem,env(safe-area-inset-bottom))] text-foreground">
-      <div
-        aria-hidden="true"
-        className="pointer-events-none absolute inset-0 overflow-hidden"
-      >
+    <div className="relative flex min-h-dvh w-full flex-col items-center justify-center bg-background pt-[calc(4.5rem+env(safe-area-inset-top))] pr-[max(1rem,env(safe-area-inset-right))] pb-[calc(2rem+env(safe-area-inset-bottom))] pl-[max(1rem,env(safe-area-inset-left))] text-foreground">
+      <div aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-hidden">
         <div className="absolute left-1/2 top-0 h-[360px] w-[640px] -translate-x-1/2 -translate-y-1/2 rounded-full bg-primary/10 blur-3xl" />
       </div>
 
       {/* Top Controls: Back + Language + Theme */}
-      <div className="absolute left-4 right-4 top-[max(1rem,env(safe-area-inset-top))] flex items-center justify-between gap-2">
+      <div className="absolute top-[calc(.75rem+env(safe-area-inset-top))] right-[max(1rem,env(safe-area-inset-right))] left-[max(1rem,env(safe-area-inset-left))] flex items-center justify-between gap-2">
         <div>
           {onCancel && (
             <Button
@@ -120,16 +113,13 @@ export function AuthScreen({ onCancel }: AuthScreenProps) {
               className="gap-1.5 text-muted-foreground hover:text-foreground"
             >
               <ArrowLeft className="h-4 w-4" />
-              {t.auth.backToApp}
+              {onContinueLocal ? t.common.back : t.auth.backToApp}
             </Button>
           )}
         </div>
 
         <div className="flex items-center gap-1.5">
-          <Select
-            value={language}
-            onValueChange={(v) => setLanguage(v as AppLanguage)}
-          >
+          <Select value={language} onValueChange={(v) => setLanguage(v as AppLanguage)}>
             <SelectTrigger className="h-8 w-auto gap-1.5 border-border/70 bg-card/80 px-2.5 text-xs">
               <Globe className="h-3.5 w-3.5 text-muted-foreground" />
               <SelectValue />
@@ -147,9 +137,7 @@ export function AuthScreen({ onCancel }: AuthScreenProps) {
             type="button"
             variant="ghost"
             size="icon-sm"
-            onClick={() =>
-              updateCloudSettings({ themeMode: isDark ? 'light' : 'dark' })
-            }
+            onClick={() => updateCloudSettings({ themeMode: isDark ? 'light' : 'dark' })}
             title={t.nav.switchTheme}
             aria-label={t.nav.switchTheme}
           >
@@ -164,13 +152,9 @@ export function AuthScreen({ onCancel }: AuthScreenProps) {
 
       <div className="relative z-10 w-full max-w-[400px] rounded-2xl border border-border bg-card p-6 shadow-lg sm:p-7">
         <div className="mb-6 flex flex-col items-center text-center">
-          <BrandLogo size="md" className="mb-3" />
-          <h1 className="text-lg font-semibold tracking-tight text-foreground">
-            tmsg
-          </h1>
-          <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
-            {t.auth.tagline}
-          </p>
+          <AppLogo size="md" className="mb-3" />
+          <h1 className="text-lg font-semibold tracking-tight text-foreground">tmsg</h1>
+          <p className="mt-1 text-xs leading-relaxed text-muted-foreground">{t.auth.tagline}</p>
         </div>
 
         {/* Supabase Missing Keys Banner */}
@@ -232,10 +216,7 @@ export function AuthScreen({ onCancel }: AuthScreenProps) {
 
         <form onSubmit={(e) => void handleSubmit(e)} className="space-y-3.5">
           <div className="space-y-1.5">
-            <label
-              htmlFor="auth-email"
-              className="block text-xs font-medium text-muted-foreground"
-            >
+            <label htmlFor="auth-email" className="block text-xs font-medium text-muted-foreground">
               {t.auth.email}
             </label>
             <div className="relative">
@@ -254,10 +235,7 @@ export function AuthScreen({ onCancel }: AuthScreenProps) {
           </div>
 
           <div className="space-y-1.5">
-            <label
-              htmlFor="auth-password"
-              className="block text-xs font-medium text-muted-foreground"
-            >
+            <label htmlFor="auth-password" className="block text-xs font-medium text-muted-foreground">
               {t.auth.password}
             </label>
             <div className="relative">
@@ -280,11 +258,7 @@ export function AuthScreen({ onCancel }: AuthScreenProps) {
                 aria-label={showPassword ? t.auth.hidePassword : t.auth.showPassword}
                 className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded p-0.5 text-muted-foreground transition-colors hover:text-foreground disabled:opacity-40"
               >
-                {showPassword ? (
-                  <EyeOff className="h-4 w-4" />
-                ) : (
-                  <Eye className="h-4 w-4" />
-                )}
+                {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
               </button>
             </div>
           </div>
@@ -309,11 +283,7 @@ export function AuthScreen({ onCancel }: AuthScreenProps) {
             </div>
           )}
 
-          <Button
-            type="submit"
-            disabled={!isConfigured || submitting}
-            className="w-full"
-          >
+          <Button type="submit" disabled={!isConfigured || submitting} className="w-full">
             {submitting && <Loader2 className="h-4 w-4 animate-spin" />}
             {tab === 'signin' ? t.auth.signInBtn : t.auth.createAccountBtn}
           </Button>
@@ -335,9 +305,7 @@ export function AuthScreen({ onCancel }: AuthScreenProps) {
           {t.auth.continueLocal}
         </Button>
 
-        <p className="mt-3 text-center text-[11px] text-muted-foreground">
-          {t.auth.localNotice}
-        </p>
+        <p className="mt-3 text-center text-[11px] text-muted-foreground">{t.auth.localNotice}</p>
       </div>
     </div>
   )

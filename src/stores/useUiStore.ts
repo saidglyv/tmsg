@@ -1,5 +1,6 @@
+import { mobile } from './mobile'
 import { create } from 'zustand'
-import type { ActiveView, AppSection, TaskLayoutMode } from '@/types'
+import type { ActiveView, AppSection, CalendarViewMode, TaskLayoutMode } from '@/types'
 
 interface UiState {
   pendingDeletion: { count: number; confirm: () => void } | null
@@ -12,13 +13,15 @@ interface UiState {
   isSearchOpen: boolean
   isSidebarOpen: boolean
   isZenMode: boolean
+  calendarMode?: CalendarViewMode
+  calendarDate?: string
+  taskScroll?: { scope: string; offset: number }
+  draftKey: number
+  draftDate?: string
+  draftTitle: string
   isMobileQuickAddOpen: boolean
   isMobileMoreOpen: boolean
-  toggleTaskSelection: (
-    id: string,
-    orderedVisibleIds?: string[],
-    shiftKey?: boolean
-  ) => void
+  toggleTaskSelection: (id: string, orderedVisibleIds?: string[], shiftKey?: boolean) => void
   selectAllTasks: (ids: string[]) => void
   clearTaskSelection: () => void
   setActiveView: (view: ActiveView) => void
@@ -29,7 +32,7 @@ interface UiState {
   setSidebarOpen: (open: boolean) => void
   setZenMode: (zen: boolean) => void
   toggleZenMode: () => void
-  setMobileQuickAddOpen: (open: boolean) => void
+  setMobileQuickAddOpen: (open: boolean, draftDate?: string, draftTitle?: string) => void
   setMobileMoreOpen: (open: boolean) => void
   resetWorkspaceUi: () => void
 }
@@ -45,6 +48,8 @@ export const useUiStore = create<UiState>()((set, _get, store) => ({
   isSearchOpen: false,
   isSidebarOpen: false,
   isZenMode: false,
+  draftTitle: '',
+  draftKey: 0,
   isMobileQuickAddOpen: false,
   isMobileMoreOpen: false,
 
@@ -62,8 +67,7 @@ export const useUiStore = create<UiState>()((set, _get, store) => ({
       ) {
         const startIdx = orderedVisibleIds.indexOf(anchor)
         const endIdx = orderedVisibleIds.indexOf(id)
-        const [from, to] =
-          startIdx <= endIdx ? [startIdx, endIdx] : [endIdx, startIdx]
+        const [from, to] = startIdx <= endIdx ? [startIdx, endIdx] : [endIdx, startIdx]
         for (let i = from; i <= to; i += 1) {
           current.add(orderedVisibleIds[i])
         }
@@ -101,6 +105,10 @@ export const useUiStore = create<UiState>()((set, _get, store) => ({
   setActiveView: (view) =>
     set({
       activeView: view,
+      selectedTaskId: null,
+      ...(view.type === 'project' && mobile().layouts[view.id]
+        ? { taskLayoutMode: mobile().layouts[view.id] }
+        : {}),
       activeSection: 'tasks',
       isSidebarOpen: false,
       isMobileMoreOpen: false,
@@ -112,6 +120,7 @@ export const useUiStore = create<UiState>()((set, _get, store) => ({
   setActiveSection: (section) =>
     set({
       activeSection: section,
+      selectedTaskId: null,
       isSidebarOpen: false,
       isMobileMoreOpen: false,
       selectedTaskIds: [],
@@ -121,7 +130,17 @@ export const useUiStore = create<UiState>()((set, _get, store) => ({
   setSidebarOpen: (open) => set({ isSidebarOpen: open }),
   setZenMode: (isZenMode) => set({ isZenMode }),
   toggleZenMode: () => set((state) => ({ isZenMode: !state.isZenMode })),
-  setMobileQuickAddOpen: (isMobileQuickAddOpen) => set({ isMobileQuickAddOpen }),
+  setMobileQuickAddOpen: (isMobileQuickAddOpen, draftDate, draftTitle = '') =>
+    set((state) =>
+      isMobileQuickAddOpen && state.isMobileQuickAddOpen
+        ? state
+        : {
+            isMobileQuickAddOpen,
+            draftKey: state.draftKey + Number(isMobileQuickAddOpen),
+            draftDate,
+            draftTitle,
+          }
+    ),
   setMobileMoreOpen: (isMobileMoreOpen) => set({ isMobileMoreOpen }),
   resetWorkspaceUi: () => set(store.getInitialState()),
 }))

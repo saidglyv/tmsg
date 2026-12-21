@@ -1,75 +1,85 @@
 # tmsg
 
-[![CI](https://github.com/saidglyv/tmsg/actions/workflows/ci.yml/badge.svg)](https://github.com/saidglyv/tmsg/actions/workflows/ci.yml)
-[![Latest Release](https://img.shields.io/github/v/release/saidglyv/tmsg?label=Latest%20Release)](https://github.com/saidglyv/tmsg/releases/latest)
+tmsg is a task manager for Windows, Linux and Android. It stores your work in IndexedDB on the device. You can use it without an account or connect Supabase to sync between devices.
 
-tmsg is an offline-first task manager for Windows, Linux and Android. Plan your week, keep notes with each task and track time spent on it. You can work without an account or sign in to sync devices through Supabase.
+[Download a release](https://github.com/saidglyv/tmsg/releases/latest) · [Report a bug](https://github.com/saidglyv/tmsg/issues)
 
-[Download the latest release](https://github.com/saidglyv/tmsg/releases/latest) for Windows (.exe or .msi), Linux (.AppImage or .deb) or Android (.apk).
+## What you can do
 
-![The next seven days in tmsg with a task open in the details panel](docs/screenshots/desktop-dark.png)
+- Organize tasks with projects, tags and saved filters. Plan a week in the calendar, move tasks across a Kanban board, or sort them by urgency and importance.
+- Add Markdown notes, subtasks, recurring dates and reminders. Try typing `Call the dentist tomorrow at 15:30 #personal !2` in Quick Add.
+- Track a habit on selected weekdays, count down to an event, or log time against a task with Pomodoro and the stopwatch.
+- On desktop, press `Ctrl+K` to search or `Alt+Shift+T` to capture a task from another app. On Android, swipe a task for actions or add a home screen widget.
+- Export a JSON backup from Settings. You can merge it into another workspace or replace the local data.
 
-## Working with tasks
+## Local development
 
-Press `N` and type `Call the dentist tomorrow at 15:30 #personal !2`. Quick Add picks out the date, time and priority. A matching project name assigns the task to that project. Other hashtags become tags.
+The interface uses React 19, TypeScript, Zustand, Tailwind CSS and Vite. Tauri 2 hosts it on desktop and Android. The native code is written in Rust and Kotlin.
 
-- Add subtasks, Markdown notes, reminders and recurring schedules. Switch between a list and a drag-and-drop Kanban board.
-- Use `Ctrl+K` for search and commands, select tasks for bulk edits and undo changes with `Ctrl+Z`. Zen mode hides distractions.
-- On desktop, capture a task from another app with `Alt+Shift+T`. You can change the shortcut, start at login, close to the tray or keep the window on top.
-- On Android, swipe a task for actions or long-press to select several tasks.
-- Export tasks as Markdown or CSV. A JSON backup includes projects, tasks, habits, focus sessions and workspace settings. Import it to merge or replace data.
-
-<img src="docs/screenshots/mobile-view.png" alt="Task list on Android" width="260" />
-
-## Optional modules
-
-Turn modules on or off in **Settings → Appearance**. You can also change the theme, layout density and keyboard shortcuts.
-
-| Module | What it does |
-| --- | --- |
-| Calendar | Schedule tasks in day or week view. |
-| Eisenhower matrix | Sort by two axes. P1 and P2 are important. Overdue tasks and those due through the day after tomorrow are urgent. |
-| Pomodoro | Run focus sessions against a task, set break lengths and play ambient sounds. |
-| Habits | Set daily targets and follow streaks over 30 days. |
-| Analytics | Review completed tasks, focus time and habits on an activity heatmap. |
-
-The interface and Quick Add support seven languages. English ships in the main bundle. Azerbaijani, French, German, Russian, Spanish and Turkish load on demand.
-
-## Storage and sync
-
-The app saves work locally in IndexedDB. When signed in, it queues changes by account and sends them after reconnecting. Supabase Realtime delivers changes from other devices.
-
-```mermaid
-flowchart LR
-  UI[React and TypeScript] <--> State[Zustand stores]
-  UI <--> Native[Tauri 2 and Rust]
-  State <--> Local[(IndexedDB)]
-  State --> Queue[Pending edits]
-  Queue --> Cloud[(Supabase Postgres)]
-  Cloud --> Realtime[Realtime] --> State
-```
-
-## Development
-
-Use Node.js 22 and npm. Choose **Continue offline without account** to work locally.
+Use Node.js 22 LTS (22.13 or later) and npm. Run commands from the repository root.
 
 ```sh
 npm ci
-npm run check
-npm run build
 npm run dev
 ```
 
-For native builds, install the [Tauri prerequisites](https://v2.tauri.app/start/prerequisites/), including stable Rust. Run `npm run tauri:dev` or `npm run tauri:build` for desktop. With the Android SDK and NDK installed, run `npm run tauri:android:init` followed by `npm run tauri:android:build`.
+Open [localhost:1420](http://localhost:1420) and choose **Continue offline**. Stop the dev server before starting a Tauri development build, which uses the same port.
 
-For optional sync, run [schema.sql](supabase/schema.sql) on a new Supabase project. For an existing 1.0.0 or 1.0.1 database, apply the [migration](supabase/migrations/20261219_v1_0_0_to_v1_0_1.sql) and upgrade clients together. Copy `.env.example` to `.env.local`, set `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY`, then restart or rebuild.
+### Desktop
 
-## Known Limitations
+Install stable Rust with rustup and the [Tauri prerequisites for your OS](https://v2.tauri.app/start/prerequisites/). Windows needs the MSVC C++ build tools and WebView2. Linux needs WebKitGTK 4.1 and the desktop libraries listed in [CI](.github/workflows/ci.yml).
 
-- Conflicts use last-write-wins per row. The server rejects stale upserts by comparing `updated_at`. Concurrent edits to different fields can overwrite each other, especially if device clocks disagree.
-- Windows installers are unsigned. SmartScreen may display a warning.
-- Without [Android signing secrets](docs/android-signing.md), CI uses a temporary key. Switching keys can require a reinstall.
-- The Tauri content security policy allows `'unsafe-inline'` in `style-src` for dynamic styles and animations.
-- External calendar sync and Android home screen widgets are unavailable.
+```sh
+npm run tauri:dev
+npm run tauri:build
+```
 
-[Security policy](SECURITY.md) · [MIT license](LICENSE)
+Installers are written to `src-tauri/target/release/bundle/`. To compile a debug executable without packaging, run `npm run tauri:build -- --debug --no-bundle`.
+
+### Android
+
+Install JDK 17, the Android SDK (including platform 37, Build Tools 36 and platform-tools), and the NDK. CI uses NDK 27.2.12479018. Set `JAVA_HOME`, `ANDROID_HOME` and `NDK_HOME` to their installation directories. Add the SDK's `platform-tools` directory to your PATH.
+
+Initialize the generated Gradle project once. For development, connect a device with USB debugging enabled and confirm that it appears in `adb devices`.
+
+```sh
+npm run tauri:android:init
+npm run tauri:android:dev
+```
+
+To build and install a debug APK for an ARM64 phone, stop the dev server and run
+
+```sh
+node scripts/configure-android.mjs
+npm run tauri:android:build -- --debug --target aarch64 --ci
+adb install -r src-tauri/gen/android/app/build/outputs/apk/universal/debug/app-universal-debug.apk
+```
+
+The configuration script copies the Kotlin sources and generates Android resources. Run it again after changing files in `src-tauri/android/`. Use `npm run tauri:android:build` for a release build and follow the [signing guide](docs/android-signing.md) before distributing an APK.
+
+### Optional sync
+
+For a new Supabase project, run [schema.sql](supabase/schema.sql). For an existing 1.0 installation, review the [migration](supabase/migrations/20261219_v1_0_0_to_v1_0_1.sql) first. Copy `.env.example` to `.env.local`, set `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY`, then restart or rebuild. Vite includes these values in the client, so use only the public client key.
+
+## Checks
+
+```sh
+npm run check
+npm run build
+node --test scripts/configure-android.test.mjs
+cargo check --locked --manifest-path src-tauri/Cargo.toml
+cargo test --lib --locked --manifest-path src-tauri/Cargo.toml
+```
+
+`npm run check` runs TypeScript, ESLint and Vitest. After Android initialization, run `./gradlew :app:compileArm64DebugKotlin :app:testArm64DebugUnitTest` from `src-tauri/gen/android/`. In PowerShell, use `.\gradlew.bat`.
+
+## Source layout
+
+- `src/components/` contains the views and shared controls. `src/i18n/` holds translations.
+- `src/stores/` and `src/lib/` handle application state, scheduling, local storage and sync.
+- `src-tauri/src/` contains the native application. `src-tauri/android/` contains Android integrations and tests.
+- `supabase/` contains the database schema and migrations.
+
+## License
+
+The application is distributed under the [MIT license](LICENSE). Bundled fonts have their own [sources and licenses](public/fonts/SOURCES.txt).

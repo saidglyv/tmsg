@@ -3,7 +3,8 @@ import * as SelectPrimitive from '@radix-ui/react-select'
 import { Check, ChevronDown } from 'lucide-react'
 import { cn } from '@/lib/utils'
 
-const Select = SelectPrimitive.Root
+import { SelectRoot } from './layer-root'
+const Select = SelectRoot
 const SelectGroup = SelectPrimitive.Group
 const SelectValue = SelectPrimitive.Value
 

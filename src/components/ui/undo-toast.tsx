@@ -28,9 +28,9 @@ export function UndoToast() {
           initial={reduceMotion ? { opacity: 1 } : { opacity: 0, y: 16, scale: 0.98 }}
           animate={{ opacity: 1, y: 0, scale: 1 }}
           exit={reduceMotion ? { opacity: 0 } : { opacity: 0, y: 12, scale: 0.98 }}
-          transition={{ duration: reduceMotion ? 0 : 0.16, ease: [0.16, 1, 0.3, 1] }}
+          transition={{ duration: reduceMotion ? 0 : 0.2, ease: [0.22, 1, 0.36, 1] }}
           className={cn(
-            'fixed left-1/2 z-[60] flex w-[calc(100%-2rem)] max-w-sm -translate-x-1/2 items-center justify-between gap-3 overflow-hidden rounded-xl border border-border bg-popover px-3.5 py-2.5 text-xs text-popover-foreground shadow-xl',
+            'undo-toast fixed left-1/2 z-[60] flex w-[calc(100%-2rem)] max-w-sm -translate-x-1/2 items-center justify-between gap-3 overflow-hidden rounded-xl border border-border bg-popover px-3.5 py-2.5 text-xs text-popover-foreground shadow-xl',
             hasBulkSelection ? 'bottom-[138px] md:bottom-20' : 'bottom-[76px] md:bottom-5'
           )}
         >

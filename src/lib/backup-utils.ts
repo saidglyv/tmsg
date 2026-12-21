@@ -1,8 +1,15 @@
+import { mergeOrganizer, readMobile } from './mobile-model'
 import { getDictionary } from '@/i18n'
 import {
-  isPlainRecord, isNonEmptyString, isTimestamp,
-  normalizeHabitIcon, normalizePomodoroMode, normalizePriority, normalizeProjectIcon,
-  normalizeRecurrence, normalizeStatus,
+  isPlainRecord,
+  isNonEmptyString,
+  isTimestamp,
+  normalizeHabitIcon,
+  normalizePomodoroMode,
+  normalizePriority,
+  normalizeProjectIcon,
+  normalizeRecurrence,
+  normalizeStatus,
 } from '@/lib/domain-validators'
 import { getTodayISO, parseISODate, timeStringToMinutes } from '@/lib/date-utils'
 import { APP_VERSION } from '@/lib/update-checker'
@@ -10,16 +17,15 @@ import { useFocusStore } from '@/stores/useFocusStore'
 import { useHabitsStore } from '@/stores/useHabitsStore'
 import { sanitizeCloudSettings, useSettingsStore } from '@/stores/useSettingsStore'
 import { useTaskStore } from '@/stores/useTaskStore'
-import type {
-  FocusSession,
-  Habit,
-  Project,
-  Subtask,
-  Task,
-  TmsgBackupPayload,
-} from '@/types'
+import type { FocusSession, Habit, Project, Subtask, Task, TmsgBackupPayload } from '@/types'
 
-function triggerFileDownload(filename: string, content: string, mimeType: string): void {
+export function triggerFileDownload(filename: string, content: string, mimeType: string): void {
+  if (typeof window !== 'undefined' && window.TmsgNative) {
+    window.TmsgNative.postMessage(
+      JSON.stringify({ op: 'export', filename, text: content, mime: mimeType })
+    )
+    return
+  }
   const blob = new Blob([content], { type: mimeType })
   const url = URL.createObjectURL(blob)
   const link = document.createElement('a')
@@ -46,8 +52,12 @@ export function buildBackupPayload(
   const focusState = source ?? useFocusStore.getState()
   const settings = source ? source.settings : useSettingsStore.getState().cloud
 
-  if (taskState.tasks.some((task) => !isNonEmptyString(task.title) ||
-      task.subtasks.some((sub) => !isNonEmptyString(sub.title)))) {
+  if (
+    taskState.tasks.some(
+      (task) =>
+        !isNonEmptyString(task.title) || task.subtasks.some((sub) => !isNonEmptyString(sub.title))
+    )
+  ) {
     throw new Error('Every task and subtask must have a title')
   }
 
@@ -93,15 +103,11 @@ export function formatTasksMarkdown(
     groups.get(key)?.push(task)
   }
 
-  const lines: string[] = [
-    `# tmsg — Tasks Export (${exportDateISO})`,
-    '',
-  ]
+  const lines: string[] = [`# tmsg — Tasks Export (${exportDateISO})`, '']
 
   for (const [groupId, list] of groups.entries()) {
     if (list.length === 0) continue
-    const title =
-      groupId === '__inbox__' ? 'Inbox' : (projectMap.get(groupId)?.name ?? 'Project')
+    const title = groupId === '__inbox__' ? 'Inbox' : (projectMap.get(groupId)?.name ?? 'Project')
     lines.push(`## ${title}`, '')
 
     for (const task of list) {
@@ -118,8 +124,7 @@ export function formatTasksMarkdown(
         ? ` (${task.due_date}${task.due_time ? ` ${task.due_time}` : ''})`
         : ''
       const hashTags = task.tags.length > 0 ? ` ${task.tags.map((t) => `#${t}`).join(' ')}` : ''
-      const focusTag =
-        task.focused_minutes > 0 ? ` [${task.focused_minutes}m]` : ''
+      const focusTag = task.focused_minutes > 0 ? ` [${task.focused_minutes}m]` : ''
 
       lines.push(`- [${check}] **${task.title}**${prioTag}${dueTag}${focusTag}${hashTags}`)
 
@@ -164,10 +169,7 @@ export function escapeCsvCell(value: string): string {
   return safe
 }
 
-export function formatTasksCsv(
-  tasks: ReadonlyArray<Task>,
-  projects: ReadonlyArray<Project>
-): string {
+export function formatTasksCsv(tasks: ReadonlyArray<Task>, projects: ReadonlyArray<Project>): string {
   const projectMap = new Map<string, string>(projects.map((p) => [p.id, p.name]))
 
   const header = [
@@ -192,8 +194,7 @@ export function formatTasksCsv(
   const rows: string[] = [header.join(',')]
 
   for (const t of tasks) {
-    const prioLabel =
-      t.priority === 3 ? 'P1' : t.priority === 2 ? 'P2' : t.priority === 1 ? 'P3' : 'P4'
+    const prioLabel = t.priority === 3 ? 'P1' : t.priority === 2 ? 'P2' : t.priority === 1 ? 'P3' : 'P4'
     const doneSubs = t.subtasks.filter((s) => s.is_completed).length
     const cells = [
       t.id,
@@ -234,9 +235,7 @@ function validateAndNormalizeProject(raw: unknown, index: number, nowIso: string
   const icon = normalizeProjectIcon(raw.icon)
 
   const color =
-    typeof raw.color === 'string' && /^#[0-9a-fA-F]{6}$/.test(raw.color)
-      ? raw.color
-      : '#5e7bff'
+    typeof raw.color === 'string' && /^#[0-9a-fA-F]{6}$/.test(raw.color) ? raw.color : '#5e7bff'
 
   const order = typeof raw.order === 'number' && Number.isFinite(raw.order) ? raw.order : index
   const created_at = isTimestamp(raw.created_at) ? raw.created_at : nowIso
@@ -261,12 +260,9 @@ function validateAndNormalizeTask(raw: unknown, index: number, nowIso: string): 
   const status = normalizeStatus(raw.status, is_completed)
   const priority = normalizePriority(raw.priority)
 
-  const due_date =
-    typeof raw.due_date === 'string' && parseISODate(raw.due_date) ? raw.due_date : null
+  const due_date = typeof raw.due_date === 'string' && parseISODate(raw.due_date) ? raw.due_date : null
   const due_time =
-    typeof raw.due_time === 'string' && timeStringToMinutes(raw.due_time) !== null
-      ? raw.due_time
-      : null
+    typeof raw.due_time === 'string' && timeStringToMinutes(raw.due_time) !== null ? raw.due_time : null
 
   const duration_min =
     typeof raw.duration_min === 'number' && Number.isFinite(raw.duration_min) && raw.duration_min > 0
@@ -311,11 +307,7 @@ function validateAndNormalizeTask(raw: unknown, index: number, nowIso: string): 
     status,
     tags,
     is_completed,
-    completed_at: is_completed
-      ? isTimestamp(raw.completed_at)
-        ? raw.completed_at
-        : updated_at
-      : null,
+    completed_at: is_completed ? (isTimestamp(raw.completed_at) ? raw.completed_at : updated_at) : null,
     recurrence,
     subtasks,
     focused_minutes:
@@ -340,9 +332,7 @@ function validateAndNormalizeHabit(raw: unknown, index: number, nowIso: string):
   const icon = normalizeHabitIcon(raw.icon)
 
   const color =
-    typeof raw.color === 'string' && /^#[0-9a-fA-F]{6}$/.test(raw.color)
-      ? raw.color
-      : '#06b6d4'
+    typeof raw.color === 'string' && /^#[0-9a-fA-F]{6}$/.test(raw.color) ? raw.color : '#06b6d4'
 
   const daily_goal =
     typeof raw.daily_goal === 'number' && Number.isFinite(raw.daily_goal) && raw.daily_goal >= 1
@@ -418,8 +408,12 @@ function normalizeRows<T extends { id: string; updated_at?: string }>(
     const row = normalize(raw, index, now)
     if (!row) return null
     const existing = byId.get(row.id)
-    if (existing?.updated_at && row.updated_at &&
-        Date.parse(existing.updated_at) > Date.parse(row.updated_at)) continue
+    if (
+      existing?.updated_at &&
+      row.updated_at &&
+      Date.parse(existing.updated_at) > Date.parse(row.updated_at)
+    )
+      continue
     byId.set(row.id, row)
   }
   return [...byId.values()]
@@ -427,7 +421,8 @@ function normalizeRows<T extends { id: string; updated_at?: string }>(
 
 export function importFromJsonBackupText(
   jsonText: string,
-  mode: 'merge' | 'replace'
+  mode: 'merge' | 'replace',
+  validateOnly = false
 ): { ok: boolean } {
   try {
     const parsed: unknown = JSON.parse(jsonText)
@@ -470,10 +465,20 @@ export function importFromJsonBackupText(
     const settings = parsed.settings
       ? sanitizeCloudSettings(parsed.settings, useSettingsStore.getState().cloud)
       : null
+    if (settings && mode === 'merge')
+      settings.mobile = mergeOrganizer(useSettingsStore.getState().cloud.mobile, settings.mobile)
+    if (
+      settings &&
+      mode === 'replace' &&
+      isPlainRecord(parsed.settings) &&
+      parsed.settings.mobile === undefined
+    )
+      settings.mobile = readMobile({})
     if (settings?.defaultProjectId && !projectIds.has(settings.defaultProjectId)) {
       settings.defaultProjectId = null
     }
 
+    if (validateOnly) return { ok: true }
     useTaskStore.getState().importProjectsAndTasks(projects, tasks, mode)
 
     if (habits.length > 0 || mode === 'replace') {

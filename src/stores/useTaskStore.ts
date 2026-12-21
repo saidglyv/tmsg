@@ -1,8 +1,11 @@
+import { playTone } from '@/lib/signals'
+import { mobile, configure, taskOptions } from './mobile'
 import { create } from 'zustand'
 import { createJSONStorage, persist } from 'zustand/middleware'
 import { arrayMove } from '@dnd-kit/sortable'
 import { getTodayISO } from '@/lib/date-utils'
-import { idbStorage } from '@/lib/idb-storage'
+import { useSyncStore } from './useSyncStore'
+import { idbStorage, saveFiles } from '@/lib/idb-storage'
 import { syncEngine } from '@/lib/sync-engine'
 import { createId } from '@/lib/utils'
 import { useSettingsStore } from '@/stores/useSettingsStore'
@@ -10,16 +13,10 @@ import { useUndoStore } from '@/stores/useUndoStore'
 import { useUiStore } from '@/stores/useUiStore'
 import { createInitialData } from '@/stores/seed-tasks'
 import { changeTasks, normalizeHydratedTask, type UpdateTaskInput } from '@/lib/task-domain'
-import type {
-  Priority,
-  Project,
-  ProjectIconName,
-  Recurrence,
-  Task,
-  TaskStatus,
-} from '@/types'
+import type { Priority, Project, ProjectIconName, Recurrence, Task, TaskStatus } from '@/types'
 
 export interface CreateTaskInput {
+  kind?: 'notes' | 'assigned'
   title: string
   project_id?: string | null
   description_md?: string
@@ -37,6 +34,9 @@ export type { UpdateTaskInput } from '@/lib/task-domain'
 interface TaskStoreState {
   projects: Project[]
   tasks: Task[]
+  trash: Task[]
+  recover: (id: string) => void
+  purge: (id: string) => void
   hasHydrated: boolean
 
   addTask: (input: CreateTaskInput) => Task
@@ -58,21 +58,15 @@ interface TaskStoreState {
   updateSubtask: (taskId: string, subtaskId: string, title: string) => void
   deleteSubtask: (taskId: string, subtaskId: string) => void
 
+  replaceTag: (before: string, after: string | null) => void
   addTagToTask: (taskId: string, tag: string) => void
   removeTagFromTask: (taskId: string, tag: string) => void
 
   addProject: (input: { name: string; color: string; icon: ProjectIconName }) => Project
-  updateProject: (
-    id: string,
-    patch: Partial<Pick<Project, 'name' | 'color' | 'icon'>>
-  ) => void
+  updateProject: (id: string, patch: Partial<Pick<Project, 'name' | 'color' | 'icon'>>) => void
   deleteProject: (id: string) => void
 
-  importProjectsAndTasks: (
-    projects: Project[],
-    tasks: Task[],
-    mode: 'merge' | 'replace'
-  ) => void
+  importProjectsAndTasks: (projects: Project[], tasks: Task[], mode: 'merge' | 'replace') => void
   loadSampleTasks: () => void
   resetToFreshSeed: () => void
 
@@ -96,27 +90,66 @@ function clearMissingDefaultProject(projects: Project[]) {
 }
 
 function editTasks(ids: string[], patch: UpdateTaskInput, bulk = false) {
+  if (patch.status) {
+    const metadata = mobile().tasks
+    ids = ids.filter((id) => !metadata[id]?.note)
+    if (ids.length === 0) return
+  }
   if (!ids.length) return
   const now = new Date().toISOString()
-  const result = changeTasks(useTaskStore.getState().tasks, ids, patch, now)
+  const result = changeTasks(useTaskStore.getState().tasks, ids, patch, now, mobile())
   const { changed, spawned, inverse } = result
   const ui = useUiStore.getState()
   if (bulk) ui.clearTaskSelection()
   if (!changed.length) return
   useTaskStore.setState({ tasks: result.tasks })
+  if (patch.status === 'done') playTone(mobile().tone)
+  const metadata = { ...mobile().tasks }
+  if (
+    patch.status ||
+    patch.due_date !== undefined ||
+    patch.priority !== undefined ||
+    patch.project_id !== undefined
+  ) {
+    for (const task of changed) {
+      const current = metadata[task.id] ?? {}
+      metadata[task.id] = {
+        ...current,
+        history: [{ at: now, fields: Object.keys(patch) }, ...(current.history ?? [])].slice(0, 50),
+      }
+      const next = spawned.find(
+        (t) =>
+          t.id === 'repeat:' + task.id + ':1' ||
+          t.id.replace(/:\d+$/, '') === task.id.replace(/:\d+$/, '')
+      )
+      if (next) metadata[next.id] = { ...current, history: [] }
+    }
+    configure({ tasks: metadata })
+  }
   if (!bulk && patch.status === 'done' && ui.selectedTaskIds.includes(ids[0])) {
     ui.toggleTaskSelection(ids[0])
   }
   for (const task of [...changed, ...spawned]) syncEngine.enqueueTaskUpsert(task)
 
   const fields = inverse.get(changed[0].id)!
-  if (!bulk && fields.due_date === undefined && fields.priority === undefined &&
-      fields.status === undefined) return
+  if (
+    !bulk &&
+    fields.due_date === undefined &&
+    fields.priority === undefined &&
+    fields.status === undefined
+  )
+    return
   const messageKey = bulk
-    ? patch.status === 'done' ? 'bulkCompleted' : 'bulkUpdated'
+    ? patch.status === 'done'
+      ? 'bulkCompleted'
+      : 'bulkUpdated'
     : fields.is_completed !== undefined
-      ? patch.status === 'done' ? 'taskCompleted' : 'taskReopened'
-      : fields.due_date !== undefined ? 'taskRescheduled' : 'taskUpdated'
+      ? patch.status === 'done'
+        ? 'taskCompleted'
+        : 'taskReopened'
+      : fields.due_date !== undefined
+        ? 'taskRescheduled'
+        : 'taskUpdated'
   useUndoStore.getState().pushUndo({
     messageKey,
     count: changed.length,
@@ -124,8 +157,9 @@ function editTasks(ids: string[], patch: UpdateTaskInput, bulk = false) {
       const updated_at = new Date().toISOString()
       const spawnedIds = new Set(spawned.map((task) => task.id))
       const restored: Task[] = []
-      const tasks = useTaskStore.getState().tasks
-        .filter((task) => !spawnedIds.has(task.id))
+      const tasks = useTaskStore
+        .getState()
+        .tasks.filter((task) => !spawnedIds.has(task.id))
         .map((task) => {
           const previous = inverse.get(task.id)
           if (!previous) return task
@@ -140,13 +174,40 @@ function editTasks(ids: string[], patch: UpdateTaskInput, bulk = false) {
   })
 }
 
-const seed = createInitialData()
-
 export const useTaskStore = create<TaskStoreState>()(
   persist(
     (set, get) => ({
-      projects: seed.projects,
-      tasks: seed.tasks,
+      // A fresh workspace gets only the lists chosen during setup. Examples
+      // are still available via loadSampleTasks; persisted data wins on merge.
+      projects: [],
+      tasks: [],
+      trash: [],
+      purge: (id) => {
+        if (!get().trash.some((t) => t.id === id)) return
+        if (useUndoStore.getState().current?.messageKey === 'taskDeleted')
+          useUndoStore.getState().dismissUndo()
+        void saveFiles(useSyncStore.getState().user?.id ?? 'local', id, []).catch(() => {})
+        const tasks = { ...mobile().tasks }
+        delete tasks[id]
+        configure({ tasks })
+        set((s) => ({ trash: s.trash.filter((t) => t.id !== id) }))
+      },
+      recover: (id) => {
+        const task = get().trash.find((t) => t.id === id)
+        if (!task) return
+        if (useUndoStore.getState().current?.messageKey === 'taskDeleted')
+          useUndoStore.getState().dismissUndo()
+        if (!get().tasks.some((t) => t.id === id)) {
+          const restored = {
+            ...task,
+            project_id: get().projects.some((p) => p.id === task.project_id) ? task.project_id : null,
+            updated_at: new Date().toISOString(),
+          }
+          set((s) => ({ tasks: [restored, ...s.tasks] }))
+          syncEngine.enqueueTaskUpsert(restored)
+        }
+        set((s) => ({ trash: s.trash.filter((t) => t.id !== id) }))
+      },
       hasHydrated: false,
 
       addTask: (input) => {
@@ -154,9 +215,7 @@ export const useTaskStore = create<TaskStoreState>()(
         if (!input.title.trim()) throw new Error('Task title is required')
         const existingTasks = get().tasks
         const minOrder =
-          existingTasks.length > 0
-            ? Math.min(...existingTasks.map((t) => t.order)) - 1
-            : 0
+          existingTasks.length > 0 ? Math.min(...existingTasks.map((t) => t.order)) - 1 : 0
 
         const status: TaskStatus = input.status ?? 'todo'
         const isCompleted = status === 'done'
@@ -178,7 +237,7 @@ export const useTaskStore = create<TaskStoreState>()(
           subtasks: [],
           focused_minutes: 0,
           pomodoro_sessions: 0,
-          order: minOrder,
+          order: mobile().bottom ? Math.max(0, ...existingTasks.map((t) => t.order)) + 1 : minOrder,
           created_at: now,
           updated_at: now,
         }
@@ -188,6 +247,8 @@ export const useTaskStore = create<TaskStoreState>()(
         }))
 
         syncEngine.enqueueTaskUpsert(task)
+        if (input.kind === 'notes') taskOptions(task.id, { note: true })
+        if (input.kind === 'assigned') taskOptions(task.id, { assigned: true })
         return task
       },
 
@@ -197,9 +258,7 @@ export const useTaskStore = create<TaskStoreState>()(
         const now = new Date().toISOString()
         const existingTasks = get().tasks
         const minOrder =
-          existingTasks.length > 0
-            ? Math.min(...existingTasks.map((t) => t.order)) - 1
-            : 0
+          existingTasks.length > 0 ? Math.min(...existingTasks.map((t) => t.order)) - 1 : 0
 
         const copy: Task = {
           ...source,
@@ -237,16 +296,18 @@ export const useTaskStore = create<TaskStoreState>()(
         const prevSelectedId = useUiStore.getState().selectedTaskId
         const now = new Date().toISOString()
         set((state) => ({
+          trash: target ? [target, ...state.trash.filter((t) => t.id !== id)] : state.trash,
           tasks: state.tasks.filter((task) => task.id !== id),
         }))
         if (target) {
           syncEngine.enqueueTaskDelete(target, now)
-          const snapshot = { ...target }
           useUndoStore.getState().pushUndo({
             messageKey: 'taskDeleted',
             onUndo: () => {
+              const current = get().trash.find((t) => t.id === target.id)
+              if (!current || get().tasks.some((t) => t.id === target.id)) return
               const restored: Task = {
-                ...snapshot,
+                ...current,
                 updated_at: new Date().toISOString(),
               }
               set((state) => {
@@ -255,6 +316,7 @@ export const useTaskStore = create<TaskStoreState>()(
                 const insertAt = Math.min(Math.max(0, targetIndex), copy.length)
                 copy.splice(insertAt, 0, restored)
                 return {
+                  trash: state.trash.filter((t) => t.id !== id),
                   tasks: copy,
                 }
               })
@@ -287,6 +349,7 @@ export const useTaskStore = create<TaskStoreState>()(
             if (idSet.has(task.id)) removed.push({ ...task })
           }
           return {
+            trash: [...removed, ...state.trash.filter((t) => !idSet.has(t.id))],
             tasks: state.tasks.filter((task) => !idSet.has(task.id)),
           }
         })
@@ -299,11 +362,14 @@ export const useTaskStore = create<TaskStoreState>()(
             count: removed.length,
             onUndo: () => {
               const undoTime = new Date().toISOString()
-              const restored = removed.map((t) => ({ ...t, updated_at: undoTime }))
+              const restored = get()
+                .trash.filter((t) => idSet.has(t.id) && !get().tasks.some((x) => x.id === t.id))
+                .map((t) => ({ ...t, updated_at: undoTime }))
               set((state) => {
                 const existingIds = new Set(state.tasks.map((t) => t.id))
                 const toInsert = restored.filter((r) => !existingIds.has(r.id))
                 return {
+                  trash: state.trash.filter((t) => !idSet.has(t.id)),
                   tasks: [...toInsert, ...state.tasks].sort((a, b) => a.order - b.order),
                 }
               })
@@ -392,10 +458,7 @@ export const useTaskStore = create<TaskStoreState>()(
             if (task.id !== taskId) return task
             updatedTask = {
               ...task,
-              subtasks: [
-                ...task.subtasks,
-                { id: createId(), title: trimmed, is_completed: false },
-              ],
+              subtasks: [...task.subtasks, { id: createId(), title: trimmed, is_completed: false }],
               updated_at: now,
             }
             return updatedTask
@@ -415,9 +478,7 @@ export const useTaskStore = create<TaskStoreState>()(
             updatedTask = {
               ...task,
               subtasks: task.subtasks.map((sub) =>
-                sub.id === subtaskId
-                  ? { ...sub, is_completed: !sub.is_completed }
-                  : sub
+                sub.id === subtaskId ? { ...sub, is_completed: !sub.is_completed } : sub
               ),
               updated_at: now,
             }
@@ -437,9 +498,7 @@ export const useTaskStore = create<TaskStoreState>()(
             if (task.id !== taskId) return task
             updatedTask = {
               ...task,
-              subtasks: task.subtasks.map((sub) =>
-                sub.id === subtaskId ? { ...sub, title } : sub
-              ),
+              subtasks: task.subtasks.map((sub) => (sub.id === subtaskId ? { ...sub, title } : sub)),
               updated_at: now,
             }
             return updatedTask
@@ -467,6 +526,40 @@ export const useTaskStore = create<TaskStoreState>()(
         if (updatedTask) {
           syncEngine.enqueueTaskUpsert(updatedTask)
         }
+      },
+
+      replaceTag: (before, after) => {
+        if (!before || before === after) return
+        const prefs = mobile()
+        const rename = (tags: string[]) => [
+          ...new Set(tags.flatMap((tag) => (tag === before ? (after ? [after] : []) : [tag]))),
+        ]
+        const now = new Date().toISOString()
+        const changed: Task[] = []
+        const map = (task: Task) => {
+          if (!task.tags.includes(before)) return task
+          const next = { ...task, tags: rename(task.tags), updated_at: now }
+          changed.push(next)
+          return next
+        }
+        set((state) => ({
+          tasks: state.tasks.map(map),
+          trash: state.trash.map((task) => ({ ...task, tags: rename(task.tags) })),
+        }))
+        for (const task of changed) syncEngine.enqueueTaskUpsert(task)
+        const visibility = { ...prefs.visibility }
+        if (after && visibility['#' + before]) visibility['#' + after] = visibility['#' + before]
+        delete visibility['#' + before]
+        configure({
+          visibility,
+          tags: rename(prefs.tags),
+          defaultTags: rename(prefs.defaultTags),
+          templates: prefs.templates.map((t) => ({ ...t, tags: rename(t.tags) })),
+          filters: prefs.filters.map((f) => (after && f.tag === before ? { ...f, tag: after } : f)),
+        })
+        const ui = useUiStore.getState()
+        if (ui.activeView.type === 'tag' && ui.activeView.id === before)
+          ui.setActiveView(after ? { type: 'tag', id: after } : { type: 'smart', id: 'all' })
       },
 
       addTagToTask: (taskId, rawTag) => {
@@ -509,8 +602,7 @@ export const useTaskStore = create<TaskStoreState>()(
       addProject: (input) => {
         const now = new Date().toISOString()
         const existing = get().projects
-        const maxOrder =
-          existing.length > 0 ? Math.max(...existing.map((p) => p.order)) : -1
+        const maxOrder = existing.length > 0 ? Math.max(...existing.map((p) => p.order)) : -1
 
         const project: Project = {
           id: createId(),
@@ -560,6 +652,20 @@ export const useTaskStore = create<TaskStoreState>()(
         }))
         clearMissingDefaultProject(get().projects)
         if (targetProject) {
+          const p = mobile()
+          const layouts = { ...p.layouts },
+            projects = { ...p.projects },
+            visibility = { ...p.visibility }
+          delete layouts[id]
+          delete projects[id]
+          delete visibility[id]
+          configure({
+            layouts,
+            projects,
+            visibility,
+            pins: p.pins.filter((x) => x !== id),
+            filters: p.filters.map((f) => (f.project === id ? { ...f, project: 'inbox' } : f)),
+          })
           syncEngine.enqueueProjectDelete(targetProject, now)
         }
         for (const task of updatedTasks) {
@@ -579,6 +685,7 @@ export const useTaskStore = create<TaskStoreState>()(
           set({
             projects: incomingProjects,
             tasks: normalizedIncomingTasks,
+            trash: [],
           })
 
           useUiStore.getState().selectTask(normalizedIncomingTasks[0]?.id ?? null)
@@ -625,7 +732,7 @@ export const useTaskStore = create<TaskStoreState>()(
         const fresh = createInitialData({
           lang: useSettingsStore.getState().cloud.language,
         })
-        set(fresh)
+        set({ ...fresh, trash: [] })
         useUiStore.getState().resetWorkspaceUi()
       },
 
@@ -642,7 +749,11 @@ export const useTaskStore = create<TaskStoreState>()(
           return {
             projects: state.projects.map((p) => {
               if (p.id !== project.id) return p
-              if (p.updated_at && project.updated_at && Date.parse(p.updated_at) > Date.parse(project.updated_at)) {
+              if (
+                p.updated_at &&
+                project.updated_at &&
+                Date.parse(p.updated_at) > Date.parse(project.updated_at)
+              ) {
                 return p
               }
               return project
@@ -653,9 +764,7 @@ export const useTaskStore = create<TaskStoreState>()(
       removeRemoteProject: (id) => {
         set((state) => ({
           projects: state.projects.filter((p) => p.id !== id),
-          tasks: state.tasks.map((t) =>
-            t.project_id === id ? { ...t, project_id: null } : t
-          ),
+          tasks: state.tasks.map((t) => (t.project_id === id ? { ...t, project_id: null } : t)),
         }))
         clearMissingDefaultProject(get().projects)
       },
@@ -689,12 +798,14 @@ export const useTaskStore = create<TaskStoreState>()(
       storage: createJSONStorage(() => idbStorage),
       partialize: (state) => ({
         projects: state.projects,
+        trash: state.trash,
         tasks: state.tasks,
       }),
       merge: (persisted, current) => {
         const p = (persisted as Partial<TaskStoreState> | undefined) ?? {}
         return {
           ...current,
+          trash: Array.isArray(p.trash) ? p.trash.map(normalizeHydratedTask) : [],
           projects: Array.isArray(p.projects) ? p.projects : current.projects,
           tasks: Array.isArray(p.tasks) ? p.tasks.map(normalizeHydratedTask) : current.tasks,
         }
@@ -711,7 +822,11 @@ export const useTaskStore = create<TaskStoreState>()(
 useTaskStore.subscribe(({ tasks, projects }, previous) => {
   const ui = useUiStore.getState()
   const view = ui.activeView
-  if (projects !== previous.projects && view.type === 'project' && !projects.some((p) => p.id === view.id)) {
+  if (
+    projects !== previous.projects &&
+    view.type === 'project' &&
+    !projects.some((p) => p.id === view.id)
+  ) {
     ui.setActiveView({ type: 'smart', id: 'inbox' })
   }
   if (tasks === previous.tasks) return

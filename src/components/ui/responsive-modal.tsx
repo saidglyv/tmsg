@@ -1,3 +1,5 @@
+import { X } from 'lucide-react'
+import { useTranslation } from '@/i18n/useTranslation'
 import { useEffect, useState, type ReactNode } from 'react'
 import {
   Dialog,
@@ -6,12 +8,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog'
-import {
-  Sheet,
-  SheetContent,
-  SheetDescription,
-  SheetTitle,
-} from '@/components/ui/sheet'
+import { Sheet, SheetContent, SheetDescription, SheetTitle } from '@/components/ui/sheet'
 import { cn } from '@/lib/utils'
 
 interface ResponsiveModalProps {
@@ -21,6 +18,8 @@ interface ResponsiveModalProps {
   description?: string
   children: ReactNode
   desktopClassName?: string
+  mobileHeader?: ReactNode
+  centered?: boolean
 }
 
 export function useIsMobileViewport(maxWidthPx = 767): boolean {
@@ -48,28 +47,54 @@ export function ResponsiveModal({
   description,
   children,
   desktopClassName,
+  mobileHeader,
+  centered,
 }: ResponsiveModalProps) {
   const isMobile = useIsMobileViewport()
+  const { t } = useTranslation()
 
+  if (isMobile && centered) {
+    return (
+      <Dialog open={open} onOpenChange={onOpenChange}>
+        <DialogContent
+          className="phone-dialog"
+          hideClose
+          aria-describedby={undefined}
+          onOpenAutoFocus={(e) => {
+            e.preventDefault()
+            ;(e.currentTarget as HTMLElement).focus({ preventScroll: true })
+          }}
+        >
+          <DialogTitle>{title}</DialogTitle>
+          {children}
+        </DialogContent>
+      </Dialog>
+    )
+  }
   if (isMobile) {
     return (
       <Sheet open={open} onOpenChange={onOpenChange}>
         <SheetContent
           side="bottom"
+          {...(!description ? { 'aria-describedby': undefined } : {})}
           showHandle
           onSwipeClose={() => onOpenChange(false)}
-          className="max-h-[88dvh] overflow-y-auto px-4 pb-6 pt-1"
+          className="phone-modal max-h-[88dvh] overflow-y-auto px-4 pb-6 pt-1"
         >
-          <div className="mb-3 space-y-1">
-            <SheetTitle className="text-base font-semibold text-foreground">
-              {title}
-            </SheetTitle>
+          <div className={mobileHeader ? 'sr-only' : 'modal-heading'}>
+            {!mobileHeader && (
+              <button type="button" aria-label={t.common.close} onClick={() => onOpenChange(false)}>
+                <X size={20} />
+              </button>
+            )}
+            <SheetTitle className="text-base font-semibold text-foreground">{title}</SheetTitle>
             {description && (
               <SheetDescription className="text-xs text-muted-foreground">
                 {description}
               </SheetDescription>
             )}
           </div>
+          {mobileHeader}
           {children}
         </SheetContent>
       </Sheet>
@@ -78,7 +103,10 @@ export function ResponsiveModal({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className={cn('sm:max-w-md', desktopClassName)}>
+      <DialogContent
+        {...(!description ? { 'aria-describedby': undefined } : {})}
+        className={cn('sm:max-w-md', desktopClassName)}
+      >
         <DialogHeader>
           <DialogTitle>{title}</DialogTitle>
           {description && <DialogDescription>{description}</DialogDescription>}

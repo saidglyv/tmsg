@@ -4,7 +4,7 @@ export type Priority = 0 | 1 | 2 | 3
 
 export type TaskStatus = 'todo' | 'in_progress' | 'done'
 
-export type TaskLayoutMode = 'list' | 'kanban'
+export type TaskLayoutMode = 'list' | 'kanban' | 'timeline'
 
 export type Recurrence = 'daily' | 'weekdays' | 'weekly' | 'monthly' | 'yearly' | null
 
@@ -60,29 +60,26 @@ export interface Task {
   updated_at: string
 }
 
-export type SmartListId = 'inbox' | 'today' | 'next7' | 'completed'
+export type SmartListId = (typeof import('@/lib/mobile-model').smartLists)[number]
 
 export type ActiveView =
   | { type: 'smart'; id: SmartListId }
   | { type: 'project'; id: string }
+  | { type: 'tag' | 'filter'; id: string }
 
 export type AppSection =
-  | 'tasks'
-  | 'calendar'
-  | 'pomodoro'
-  | 'habits'
-  | 'matrix'
-  | 'analytics'
+  'tasks' | 'calendar' | 'pomodoro' | 'habits' | 'matrix' | 'analytics' | 'countdown'
 
 export type ToggleableModule = 'calendar' | 'pomodoro' | 'habits' | 'matrix' | 'analytics'
 
 export type ThemeMode = 'system' | 'light' | 'dark' | 'amoled'
 
-export type TimeFormat = '24h' | '12h'
+export type TimeFormat = '24h' | '12h' | 'system'
 
 export type DateFormat = 'DD.MM.YYYY' | 'MM/DD/YYYY' | 'YYYY-MM-DD'
 
-export type WeekStart = 'monday' | 'sunday'
+export type WeekStart =
+  'monday' | 'sunday' | 'tuesday' | 'wednesday' | 'thursday' | 'friday' | 'saturday'
 
 export type StartupView = 'today' | 'inbox' | 'calendar' | 'kanban' | 'habits'
 
@@ -92,7 +89,7 @@ export type UiDensity = 'compact' | 'default' | 'comfortable'
 
 export type FontScale = 'sm' | 'md' | 'lg'
 
-export type FontFamilyChoice = 'system' | 'sans' | 'mono'
+export type FontFamilyChoice = import('@/lib/fonts').FontId | 'sans' | 'mono'
 
 export type BorderRadiusChoice = 'sharp' | 'default' | 'soft'
 
@@ -103,6 +100,12 @@ export type ReminderOffsetMin = 0 | 5 | 15 | 30
 export type DesktopCloseBehavior = 'tray' | 'quit'
 
 export type SettingsTabId =
+  | 'tabs'
+  | 'lists'
+  | 'widgets'
+  | 'coach'
+  | 'swipes'
+  | 'template'
   | 'general'
   | 'appearance'
   | 'focus'
@@ -127,6 +130,7 @@ export type ShortcutActionId =
   | 'goToAnalytics'
 
 export interface CloudSettings {
+  mobile: import('@/lib/mobile-model').Mobile
   // General
   language: AppLanguage
   timeFormat: TimeFormat
@@ -180,7 +184,11 @@ export interface CloudSettings {
   displayName: string
 }
 
+export type OnboardingStep = 'welcome' | 'email' | 'modules' | 'lists' | 'accent'
+
 export interface LocalSystemSettings {
+  // Absent on pre-onboarding installs. False means setup was started but not finished.
+  onboardingCompleted?: boolean
   autostartEnabled: boolean
   closeBehavior: DesktopCloseBehavior
   startMinimizedToTray: boolean
@@ -189,6 +197,7 @@ export interface LocalSystemSettings {
 }
 
 export interface ParsedTaskInput {
+  urls?: string[]
   title: string
   due_date: string | null
   due_time: string | null
@@ -201,7 +210,7 @@ export interface ParsedTaskInput {
 }
 
 // Calendar
-export type CalendarViewMode = 'day' | 'week'
+export type CalendarViewMode = 'day' | 'week' | 'three' | 'agenda' | 'timeline' | 'month' | 'year'
 
 // Pomodoro / Focus
 export type PomodoroMode = 'focus' | 'short_break' | 'long_break'
@@ -252,12 +261,7 @@ export interface Habit {
 export type SyncStatus = 'local' | 'synced' | 'syncing' | 'offline' | 'error'
 
 export type SyncTableName =
-  | 'projects'
-  | 'tasks'
-  | 'habits'
-  | 'habit_logs'
-  | 'focus_sessions'
-  | 'user_settings'
+  'projects' | 'tasks' | 'habits' | 'habit_logs' | 'focus_sessions' | 'user_settings'
 
 export type SyncOperation = 'upsert' | 'delete'
 

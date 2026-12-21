@@ -1,7 +1,7 @@
+import { Choice } from '@/components/ui/fields'
 import { useMemo } from 'react'
 import { Volume2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { useTranslation } from '@/i18n/useTranslation'
 import { ambientAudio } from '@/lib/ambient-audio'
 import { getAmbientNoiseOptions } from '@/lib/constants'
@@ -88,17 +88,13 @@ export function FocusSettings() {
         </div>
 
         <div className="flex flex-wrap items-center gap-3 border-t border-border/60 pt-3">
-          <span className="text-xs text-muted-foreground">
-            {t.settings.focus.timerSoundVolume}
-          </span>
+          <span className="text-xs text-muted-foreground">{t.settings.focus.timerSoundVolume}</span>
           <input
             type="range"
             min={0}
             max={100}
             value={Math.round(cloud.timerSoundVolume * 100)}
-            onChange={(e) =>
-              updateCloud({ timerSoundVolume: Number(e.target.value) / 100 })
-            }
+            onChange={(e) => updateCloud({ timerSoundVolume: Number(e.target.value) / 100 })}
             className="h-1.5 flex-1 cursor-pointer accent-primary"
           />
           <span className="w-10 text-right font-mono text-xs tabular-nums text-muted-foreground">
@@ -117,28 +113,12 @@ export function FocusSettings() {
         </div>
 
         <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border/60 pt-3">
-          <span className="text-xs font-medium text-foreground">
-            {t.settings.focus.defaultAmbientNoise}
-          </span>
-          <div className="w-48">
-            <Select
-              value={cloud.defaultAmbientNoise}
-              onValueChange={(v) =>
-                updateCloud({ defaultAmbientNoise: v as AmbientNoiseType })
-              }
-            >
-              <SelectTrigger className="h-8 text-xs">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {ambientOptions.map((opt) => (
-                  <SelectItem key={opt.value} value={opt.value}>
-                    {opt.label}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
+          <Choice
+            label={t.settings.focus.defaultAmbientNoise}
+            value={cloud.defaultAmbientNoise}
+            onChange={(v) => updateCloud({ defaultAmbientNoise: v as AmbientNoiseType })}
+            options={ambientOptions.map((opt) => [opt.value, opt.label])}
+          />
         </div>
       </div>
 
@@ -149,27 +129,15 @@ export function FocusSettings() {
         </h3>
 
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <span className="text-xs font-medium text-foreground">
-            {t.settings.focus.completedDisplay}
-          </span>
-          <div className="w-64">
-            <Select
-              value={cloud.completedTasksDisplay}
-              onValueChange={(v) =>
-                updateCloud({ completedTasksDisplay: v as CompletedTasksDisplay })
-              }
-            >
-              <SelectTrigger className="h-8 text-xs">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="bottom">
-                  {t.settings.focus.completedBottom}
-                </SelectItem>
-                <SelectItem value="hide">{t.settings.focus.completedHide}</SelectItem>
-              </SelectContent>
-            </Select>
-          </div>
+          <Choice
+            label={t.settings.focus.completedDisplay}
+            value={cloud.completedTasksDisplay}
+            onChange={(v) => updateCloud({ completedTasksDisplay: v as CompletedTasksDisplay })}
+            options={[
+              ['bottom', t.settings.focus.completedBottom],
+              ['hide', t.settings.focus.completedHide],
+            ]}
+          />
         </div>
 
         <div className="flex items-center justify-between gap-4 border-t border-border/60 pt-3">

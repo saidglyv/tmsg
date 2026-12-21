@@ -26,11 +26,7 @@ export function parseISODate(iso: string): Date | null {
   const month = Number(match[2])
   const day = Number(match[3])
   const date = new Date(year, month - 1, day)
-  if (
-    date.getFullYear() !== year ||
-    date.getMonth() !== month - 1 ||
-    date.getDate() !== day
-  ) {
+  if (date.getFullYear() !== year || date.getMonth() !== month - 1 || date.getDate() !== day) {
     return null
   }
   return date
@@ -108,10 +104,15 @@ export function formatDateByPattern(iso: string, pattern?: DateFormat): string {
   return `${dd}.${mm}.${yyyy}`
 }
 
+export function isTwelveHourClock(fmt: TimeFormat) {
+  return fmt === 'system'
+    ? !!new Intl.DateTimeFormat(undefined, { hour: 'numeric' }).resolvedOptions().hour12
+    : fmt === '12h'
+}
 export function formatTimeDisplay(time24: string | null, timeFormat?: TimeFormat): string {
   if (!time24) return ''
   const fmt = timeFormat ?? useSettingsStore.getState().cloud.timeFormat
-  if (fmt === '24h') return time24
+  if (!isTwelveHourClock(fmt)) return time24
   const match = /^(\d{1,2}):(\d{2})$/.exec(time24)
   if (!match) return time24
   const h = Number(match[1])
@@ -121,10 +122,7 @@ export function formatTimeDisplay(time24: string | null, timeFormat?: TimeFormat
   return `${h12}:${m} ${period}`
 }
 
-export function formatHumanDate(
-  iso: string | null,
-  lang?: AppLanguage
-): string {
+export function formatHumanDate(iso: string | null, lang?: AppLanguage): string {
   if (!iso) return ''
   const activeLang = lang ?? useSettingsStore.getState().cloud.language
   const dict = getDictionary(activeLang)
@@ -173,11 +171,10 @@ export function getStartOfWeekISO(dateISO: string, weekStart?: WeekStart): strin
   const date = parseISODate(dateISO) ?? new Date()
   const start = weekStart ?? useSettingsStore.getState().cloud.weekStart
   const day = date.getDay() // 0 = Sun, 1 = Mon ... 6 = Sat
-  if (start === 'sunday') {
-    return addDaysISO(-day, date)
-  }
-  const diffToMonday = day === 0 ? -6 : 1 - day
-  return addDaysISO(diffToMonday, date)
+  const first = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'].indexOf(
+    start
+  )
+  return addDaysISO(-((day + 7 - first) % 7), date)
 }
 
 export function getWeekDatesISO(anchorDateISO: string, weekStart?: WeekStart): string[] {

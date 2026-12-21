@@ -1,3 +1,4 @@
+import { scheduled } from './organizer'
 import { addDaysISO, getTodayISO } from '@/lib/date-utils'
 import type { Habit } from '@/types'
 
@@ -30,9 +31,9 @@ export function getCurrentStreak(habit: Habit, todayISO: string = getTodayISO())
   return streak
 }
 
-export function getBestStreak(habit: Habit): number {
+export function getBestStreak(habit: Habit, days?: number[]): number {
   const completedDates = Object.entries(habit.logs)
-    .filter(([, count]) => count >= habit.daily_goal)
+    .filter(([day, count]) => count >= habit.daily_goal && scheduled(days, day))
     .map(([date]) => date)
     .sort()
 
@@ -43,7 +44,9 @@ export function getBestStreak(habit: Habit): number {
 
   for (let i = 1; i < completedDates.length; i += 1) {
     const prev = new Date(`${completedDates[i - 1]}T12:00:00`)
-    const expectedNext = addDaysISO(1, prev)
+    let gap = 1
+    while (gap < 7 && !scheduled(days, addDaysISO(gap, prev))) gap++
+    const expectedNext = addDaysISO(gap, prev)
     if (completedDates[i] === expectedNext) {
       current += 1
       if (current > best) best = current

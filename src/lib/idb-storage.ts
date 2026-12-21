@@ -31,6 +31,52 @@ function getDatabase(): Promise<IDBPDatabase> {
   return dbPromise
 }
 
+export interface LocalFile {
+  name: string
+  blob: Blob
+}
+function filesKey(owner: string, id: string) {
+  return JSON.stringify(['files', owner, id])
+}
+export async function readFiles(owner: string, id: string): Promise<LocalFile[]> {
+  const db = await getDatabase()
+  return (await db.get(STORE_NAME, filesKey(owner, id))) ?? []
+}
+export async function saveFiles(owner: string, id: string, files: LocalFile[]) {
+  const db = await getDatabase()
+  if (!files.length) await db.delete(STORE_NAME, filesKey(owner, id))
+  else await db.put(STORE_NAME, files, filesKey(owner, id))
+}
+
+export async function writeAttachmentGroups(owner: string, groups: Map<string, LocalFile[]>) {
+  const db = await getDatabase()
+  const tx = db.transaction(STORE_NAME, 'readwrite')
+  await Promise.all([...groups].map(([id, files]) => tx.store.put(files, filesKey(owner, id))))
+  await tx.done
+}
+
+// Called only when the first signed-in workspace adopts the local one.
+export async function adoptLocalFiles(owner: string) {
+  const db = await getDatabase()
+  const tx = db.transaction(STORE_NAME, 'readwrite')
+  for (const [prefix, scope] of [
+    ['local', owner],
+    ['appearance:local', 'appearance:' + owner],
+  ]) {
+    const start = JSON.stringify(['files', prefix]).slice(0, -1) + ','
+    const keys = await tx.store.getAllKeys(IDBKeyRange.bound(start, start + '\uffff'))
+    for (const key of keys) {
+      const id = JSON.parse(String(key))[2]
+      const next = filesKey(scope, id)
+      if ((await tx.store.getKey(next)) !== undefined) continue
+      const files = await tx.store.get(key)
+      await tx.store.put(files, next)
+      await tx.store.delete(key)
+    }
+  }
+  await tx.done
+}
+
 function clearFallback(name: string): void {
   try {
     window.localStorage.removeItem(name)
@@ -125,7 +171,11 @@ function withQueue<T>(operation: (store: QueueStore) => Promise<T>): Promise<T> 
         if (fallback.length) clearFallback(FALLBACK_QUEUE_KEY)
         return result
       } catch (error) {
-        try { tx.abort() } catch { /* transaction already finished */ }
+        try {
+          tx.abort()
+        } catch {
+          /* transaction already finished */
+        }
         await tx.done.catch(() => {})
         throw error
       }
@@ -139,7 +189,8 @@ function withQueue<T>(operation: (store: QueueStore) => Promise<T>): Promise<T> 
         const item = items.get(key)
         return item && !('removed' in item) ? item : undefined
       },
-      getAll: async () => Array.from(items.values()).filter((item): item is SyncQueueItem => !('removed' in item)),
+      getAll: async () =>
+        Array.from(items.values()).filter((item): item is SyncQueueItem => !('removed' in item)),
       put: async (item) => {
         items.set(item.queueKey, item)
         dirty = true
@@ -177,7 +228,9 @@ export function migrateLegacyQueue(previousOwner: string | null): Promise<void> 
 }
 
 export function putSyncQueueItem(item: SyncQueueItem): Promise<void> {
-  return withQueue(async (store) => { await store.put(item) })
+  return withQueue(async (store) => {
+    await store.put(item)
+  })
 }
 
 // Reconcile a snapshot in one transaction without replacing concurrent edits.
@@ -191,9 +244,7 @@ export function enqueueMissingItems(items: SyncQueueItem[]): Promise<void> {
 }
 
 export function getAllSyncQueueItems(userId: string): Promise<SyncQueueItem[]> {
-  return withQueue(async (store) =>
-    (await store.getAll()).filter((item) => item.userId === userId)
-  )
+  return withQueue(async (store) => (await store.getAll()).filter((item) => item.userId === userId))
 }
 
 export function getSyncQueueItem(key: string) {

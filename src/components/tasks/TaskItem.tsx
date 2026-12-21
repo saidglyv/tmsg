@@ -1,18 +1,21 @@
+import { useSettingsStore } from '@/stores/useSettingsStore'
+import { mobile, taskOptions } from '@/stores/mobile'
 import { requestTaskDeletion } from '@/lib/task-deletion'
-import { useRef, useState } from 'react'
+import { swipeAction, swipeThreshold } from '@/lib/swipe'
+import { memo, useEffect, useRef, useState } from 'react'
 import { useSortable } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
 import { motion } from 'framer-motion'
 import {
+  Pin,
+  StickyNote,
   Calendar,
-  CalendarPlus,
   Check,
   Clock,
   GripVertical,
   ListChecks,
   Repeat,
   Timer,
-  Trash2,
 } from 'lucide-react'
 import { useTranslation } from '@/i18n/useTranslation'
 import { PRIORITY_META } from '@/lib/constants'
@@ -39,50 +42,73 @@ interface TaskItemProps {
   isMultiSelected?: boolean
   selectionModeActive?: boolean
   draggable?: boolean
-  onSelect: () => void
-  onToggleMultiSelect?: (shiftKey: boolean) => void
-  onToggleComplete: () => void
+  onSelect: (id: string) => void
+  onSwipePick: (choice: { id: string; type: 'move' | 'date' }) => void
+  onToggleMultiSelect?: (id: string, shiftKey: boolean) => void
+  onToggleComplete: (id: string) => void
 }
 
-const SWIPE_ACTION_THRESHOLD = 68
-const SWIPE_DELETE_THRESHOLD = 148
 const LONG_PRESS_MS = 420
 
-export function TaskItem({
+export const TaskItem = memo(function TaskItem(props: TaskItemProps) {
+  return props.draggable ? <SortableTask {...props} /> : <TaskRow {...props} />
+})
+function SortableTask(props: TaskItemProps) {
+  const sortable = useSortable({ id: props.task.id, disabled: props.selectionModeActive })
+  return <TaskRow {...props} sortable={sortable} />
+}
+function TaskRow({
+  sortable,
+  onSwipePick,
   task,
   project,
   showProjectBadge,
   isSelected,
   isMultiSelected = false,
   selectionModeActive = false,
-  draggable = true,
+  draggable = false,
   onSelect,
   onToggleMultiSelect,
   onToggleComplete,
-}: TaskItemProps) {
-  const { t, language } = useTranslation()
+}: TaskItemProps & { sortable?: ReturnType<typeof useSortable> }) {
+  const { t, language, m } = useTranslation()
+  const note = useSettingsStore((s) => s.cloud.mobile.tasks[task.id]?.note)
+  const pinned = useSettingsStore((s) => s.cloud.mobile.tasks[task.id]?.pin)
+  const strike = useSettingsStore((s) => s.cloud.mobile.strike)
+  const colors = useSettingsStore((s) => s.cloud.mobile.colors)
+  const actionLabel = {
+    move: m('move'),
+    date: t.tasks.dueDate,
+    done: task.is_completed ? t.tasks.markIncomplete : t.tasks.markComplete,
+    details: m('details'),
+    skip: m('skip'),
+    pin: m('pin'),
+    delete: t.common.delete,
+    tomorrow: t.common.tomorrow,
+    none: '',
+  }
   const reduceMotion = useShouldReduceMotion()
   const updateTask = useTaskStore((s) => s.updateTask)
   const openTaskMenu = useContextMenuStore((s) => s.openTaskMenu)
 
-  const {
-    attributes,
-    listeners,
-    setNodeRef,
-    transform,
-    transition,
-    isDragging,
-  } = useSortable({
-    id: task.id,
-    disabled: !draggable || selectionModeActive,
-  })
-
-  const [swipeX, setSwipeX] = useState(0)
+  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = sortable ?? {}
+  const distance = useRef(0)
+  const [swipe, setSwipe] = useState<{
+    right: boolean
+    action: ReturnType<typeof swipeAction>
+  } | null>(null)
+  const action = swipe?.action ?? 'none'
+  const resetSwipe = (node: HTMLElement) => {
+    distance.current = 0
+    node.style.transition = ''
+    node.style.transform = ''
+    setSwipe(null)
+  }
   const touchStateRef = useRef<{
     startX: number
     startY: number
     mode: 'idle' | 'swipe' | 'scroll'
-    hapticStage: 'none' | 'primary' | 'delete'
+    hapticStage: string
     longPressFired: boolean
     longPressTimer: number | null
   }>({
@@ -101,8 +127,18 @@ export function TaskItem({
     }
   }
 
+  useEffect(() => {
+    const state = touchStateRef.current
+    return () => {
+      if (state.longPressTimer !== null) window.clearTimeout(state.longPressTimer)
+    }
+  }, [])
   const handleTouchStart = (e: React.TouchEvent) => {
-    if (isDragging || e.touches.length !== 1) return
+    if (isDragging || e.touches.length !== 1 || (e.target as Element).closest('button')) {
+      clearLongPress()
+      touchStateRef.current.mode = 'scroll'
+      return
+    }
     const touch = e.touches[0]
     clearLongPress()
     touchStateRef.current = {
@@ -116,16 +152,21 @@ export function TaskItem({
             touchStateRef.current.longPressFired = true
             touchStateRef.current.longPressTimer = null
             triggerHaptic(16)
-            onToggleMultiSelect(false)
+            onToggleMultiSelect(task.id, false)
           }, LONG_PRESS_MS)
         : null,
     }
   }
 
-  const handleTouchMove = (e: React.TouchEvent) => {
+  const handleTouchMove = (e: React.TouchEvent<HTMLDivElement>) => {
     const st = touchStateRef.current
     if (st.longPressFired || e.touches.length !== 1) return
     const touch = e.touches[0]
+    if (st.startX < 26) {
+      clearLongPress()
+      st.mode = 'scroll'
+      return
+    }
     const dx = touch.clientX - st.startX
     const dy = touch.clientY - st.startY
 
@@ -140,48 +181,45 @@ export function TaskItem({
       }
       if (Math.abs(dx) > 10 && Math.abs(dx) > Math.abs(dy)) {
         st.mode = 'swipe'
+        e.currentTarget.style.transition = 'none'
       }
     }
 
     if (st.mode === 'swipe') {
-      const damped =
-        Math.abs(dx) <= 120
-          ? dx * 0.88
-          : Math.sign(dx) * (105.6 + (Math.abs(dx) - 120) * 0.45)
-      const clamped = Math.max(-196, Math.min(148, damped))
-      setSwipeX(clamped)
-
-      const nextStage: 'none' | 'primary' | 'delete' =
-        clamped <= -SWIPE_DELETE_THRESHOLD
-          ? 'delete'
-          : Math.abs(clamped) >= SWIPE_ACTION_THRESHOLD
-            ? 'primary'
-            : 'none'
-
-      if (nextStage !== st.hapticStage) {
-        st.hapticStage = nextStage
-        if (nextStage !== 'none') {
-          triggerHaptic(nextStage === 'delete' ? 14 : 10)
-        }
+      const clamped = Math.max(-196, Math.min(148, dx))
+      distance.current = clamped
+      e.currentTarget.style.transform = 'translate3d(' + clamped + 'px,0,0)'
+      const next = swipeAction(clamped, mobile(), note)
+      if (swipe?.right !== clamped > 0 || action !== next)
+        setSwipe({ right: clamped > 0, action: next })
+      const stage = Math.abs(clamped) >= swipeThreshold ? next : 'none'
+      if (stage !== st.hapticStage) {
+        st.hapticStage = stage
+        if (stage !== 'none') triggerHaptic(stage === 'delete' ? 14 : 10)
       }
     }
   }
 
-  const handleTouchEnd = () => {
+  const handleTouchEnd = (event: React.TouchEvent<HTMLDivElement>) => {
     clearLongPress()
     const st = touchStateRef.current
     if (st.mode === 'swipe') {
-      const finalX = swipeX
-      setSwipeX(0)
+      const finalX = event.changedTouches[0]
+        ? event.changedTouches[0].clientX - st.startX
+        : distance.current
+      resetSwipe(event.currentTarget)
       st.mode = 'idle'
 
-      if (finalX >= SWIPE_ACTION_THRESHOLD) {
-        onToggleComplete()
-      } else if (finalX <= -SWIPE_DELETE_THRESHOLD) {
-        requestTaskDeletion(task.id)
-      } else if (finalX <= -SWIPE_ACTION_THRESHOLD) {
-        updateTask(task.id, { due_date: addDaysISO(1) })
-      }
+      st.longPressFired = true
+      if (Math.abs(finalX) < swipeThreshold || event.changedTouches.length !== 1) return
+      const action = swipeAction(finalX, mobile(), note)
+      if (action === 'done') onToggleComplete(task.id)
+      if (action === 'delete') requestTaskDeletion(task.id)
+      if (action === 'tomorrow') updateTask(task.id, { due_date: addDaysISO(1) })
+      if (action === 'pin') taskOptions(task.id, { pin: !pinned })
+      if (action === 'skip') taskOptions(task.id, { skip: !mobile().tasks[task.id]?.skip })
+      if (action === 'details') onSelect(task.id)
+      if (action === 'move' || action === 'date') onSwipePick({ type: action, id: task.id })
     }
   }
 
@@ -191,19 +229,16 @@ export function TaskItem({
       e.preventDefault()
       return
     }
-    if (
-      onToggleMultiSelect &&
-      (e.ctrlKey || e.metaKey || e.shiftKey || selectionModeActive)
-    ) {
+    if (onToggleMultiSelect && (e.ctrlKey || e.metaKey || e.shiftKey || selectionModeActive)) {
       e.preventDefault()
-      onToggleMultiSelect(e.shiftKey)
+      onToggleMultiSelect(task.id, e.shiftKey)
       return
     }
-    onSelect()
+    onSelect(task.id)
   }
 
   const style = {
-    transform: CSS.Transform.toString(transform),
+    transform: CSS.Transform.toString(transform ?? null),
     transition,
   }
 
@@ -223,19 +258,19 @@ export function TaskItem({
     task.tags.length > 0 ||
     (showProjectBadge && project !== null)
 
-  const isSwipingRight = swipeX > 6
-  const isSwipingLeft = swipeX < -6
-  const isSwipeDeleteStage = swipeX <= -SWIPE_DELETE_THRESHOLD
+  const isSwipingRight = swipe?.right
+  const isSwipingLeft = swipe && !swipe.right
+  const isSwipeDeleteStage = action === 'delete'
 
   return (
     <motion.div
       ref={setNodeRef}
       style={style}
-      layout={reduceMotion || isDragging ? false : 'position'}
+      layout={!sortable || reduceMotion || isDragging ? false : 'position'}
       initial={reduceMotion ? false : { opacity: 0, y: 4 }}
       animate={{ opacity: 1, y: 0 }}
       exit={reduceMotion ? { opacity: 0 } : { opacity: 0, scale: 0.985 }}
-      transition={{ duration: reduceMotion ? 0 : 0.16, ease: [0.16, 1, 0.3, 1] }}
+      transition={{ duration: reduceMotion ? 0 : 0.19, ease: [0.22, 1, 0.36, 1] }}
       className="relative overflow-hidden rounded-xl"
     >
       {/* Touch Swipe Background Action Indicator */}
@@ -249,29 +284,10 @@ export function TaskItem({
             isSwipingLeft &&
               !isSwipeDeleteStage &&
               'justify-end bg-indigo-500/20 text-indigo-600 dark:text-indigo-300',
-            isSwipingLeft &&
-              isSwipeDeleteStage &&
-              'justify-end bg-destructive/22 text-destructive'
+            isSwipingLeft && isSwipeDeleteStage && 'justify-end bg-destructive/22 text-destructive'
           )}
         >
-          {isSwipingRight ? (
-            <span className="inline-flex items-center gap-1.5">
-              <Check className="h-4 w-4 stroke-[2.5]" />
-              <span>
-                {task.is_completed ? t.tasks.markIncomplete : t.tasks.markComplete}
-              </span>
-            </span>
-          ) : isSwipeDeleteStage ? (
-            <span className="inline-flex items-center gap-1.5">
-              <span>{t.common.delete}</span>
-              <Trash2 className="h-4 w-4" />
-            </span>
-          ) : (
-            <span className="inline-flex items-center gap-1.5">
-              <span>{t.common.tomorrow}</span>
-              <CalendarPlus className="h-4 w-4" />
-            </span>
-          )}
+          {actionLabel[action]}
         </div>
       )}
 
@@ -280,28 +296,29 @@ export function TaskItem({
         onClick={handleRowClick}
         onContextMenu={(e) => {
           e.preventDefault()
+          if (touchStateRef.current.longPressFired) return
+          clearLongPress()
           openTaskMenu(task, e.clientX, e.clientY)
+        }}
+        onPointerDown={() => {
+          touchStateRef.current.longPressFired = false
         }}
         onTouchStart={handleTouchStart}
         onTouchMove={handleTouchMove}
         onTouchEnd={handleTouchEnd}
-        onTouchCancel={handleTouchEnd}
+        onTouchCancel={(event) => {
+          clearLongPress()
+          touchStateRef.current.mode = 'idle'
+          resetSwipe(event.currentTarget)
+        }}
         role="button"
         tabIndex={0}
         onKeyDown={(e) => {
-          if (e.key === 'Enter' || e.key === ' ') {
+          if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) {
             e.preventDefault()
-            onSelect()
+            onSelect(task.id)
           }
         }}
-        style={
-          swipeX !== 0
-            ? {
-                transform: `translate3d(${swipeX}px, 0, 0)`,
-                transition: 'none',
-              }
-            : undefined
-        }
         className={cn(
           'density-task-item group relative flex items-start gap-2.5 rounded-xl border transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring/50',
           isMultiSelected
@@ -338,11 +355,11 @@ export function TaskItem({
             type="button"
             onClick={(e) => {
               e.stopPropagation()
-              onToggleMultiSelect?.(e.shiftKey)
+              onToggleMultiSelect?.(task.id, e.shiftKey)
             }}
             aria-label={t.tasks.selectTask}
             className={cn(
-              "relative mt-0.5 flex h-[18px] w-[18px] shrink-0 items-center justify-center rounded-[5px] border-[1.75px] transition-all before:absolute before:-inset-3 before:content-['']",
+              "relative mt-0.5 flex h-[18px] w-[18px] shrink-0 items-center justify-center rounded-[5px] border-[1.75px] transition-all before:absolute before:-inset-[14px] before:content-['']",
               isMultiSelected
                 ? 'border-primary bg-primary text-primary-foreground'
                 : 'border-muted-foreground/50 bg-background/60'
@@ -350,17 +367,24 @@ export function TaskItem({
           >
             {isMultiSelected && <Check className="h-3 w-3 stroke-[3]" />}
           </button>
+        ) : note ? (
+          <StickyNote
+            size={18}
+            aria-label={m('notes')}
+            className="mt-0.5 shrink-0 text-amber-500"
+          />
         ) : (
           <button
             type="button"
             onClick={(e) => {
               e.stopPropagation()
               triggerHaptic(10)
-              onToggleComplete()
+              onToggleComplete(task.id)
             }}
             aria-label={task.title}
+            aria-pressed={task.is_completed}
             className={cn(
-              "relative mt-0.5 flex h-[18px] w-[18px] shrink-0 items-center justify-center rounded-full border-[1.75px] transition-transform active:scale-90 before:absolute before:-inset-3 before:content-['']",
+              "relative mt-0.5 flex h-[18px] w-[18px] shrink-0 items-center justify-center rounded-full border-[1.75px] transition-transform active:scale-90 before:absolute before:-inset-[14px] before:content-['']",
               task.is_completed
                 ? 'border-primary bg-primary text-primary-foreground'
                 : prio.borderClass
@@ -385,10 +409,13 @@ export function TaskItem({
               className={cn(
                 'text-sm leading-snug break-words transition-colors',
                 task.is_completed
-                  ? 'text-muted-foreground line-through'
+                  ? strike
+                    ? 'text-muted-foreground line-through'
+                    : 'text-muted-foreground'
                   : 'font-medium text-foreground'
               )}
             >
+              {pinned && <Pin className="mr-1 inline text-primary" size={14} />}
               {task.title}
             </p>
 
@@ -458,7 +485,7 @@ export function TaskItem({
                 <span className="inline-flex items-center gap-1">
                   <span
                     className="h-2 w-2 rounded-full"
-                    style={{ backgroundColor: project.color }}
+                    style={{ backgroundColor: colors ? project.color : 'currentColor' }}
                   />
                   <span className="max-w-[110px] truncate">{project.name}</span>
                 </span>
@@ -473,9 +500,7 @@ export function TaskItem({
                 </span>
               ))}
               {task.tags.length > 3 && (
-                <span className="text-xs text-muted-foreground">
-                  +{task.tags.length - 3}
-                </span>
+                <span className="text-xs text-muted-foreground">+{task.tags.length - 3}</span>
               )}
             </div>
           )}

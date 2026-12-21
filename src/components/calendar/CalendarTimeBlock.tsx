@@ -22,6 +22,7 @@ import type { Project } from '@/types'
 interface CalendarTimeBlockProps {
   positioned: PositionedCalendarTask
   project: Project | null
+  slotHeight?: number
   compact?: boolean
   onSelect: (taskId: string) => void
   onToggleComplete: (taskId: string) => void
@@ -32,6 +33,7 @@ interface CalendarTimeBlockProps {
 export function CalendarTimeBlock({
   positioned,
   project,
+  slotHeight = SLOT_HEIGHT_PX,
   compact = false,
   onSelect,
   onToggleComplete,
@@ -55,14 +57,10 @@ export function CalendarTimeBlock({
   }, [durationMinutes])
 
   const effectiveDuration = resizingMinutes ?? durationMinutes
-  const effectiveHeightPx = Math.max(
-    22,
-    (effectiveDuration / SLOT_MINUTES) * SLOT_HEIGHT_PX
-  )
+  const effectiveHeightPx = Math.max(22, (effectiveDuration / SLOT_MINUTES) * slotHeight)
 
   const accentColor =
-    project?.color ??
-    (task.priority > 0 ? PRIORITY_META[task.priority].dotColor : '#5e7bff')
+    project?.color ?? (task.priority > 0 ? PRIORITY_META[task.priority].dotColor : '#5e7bff')
 
   const actualStartMin = timeStringToMinutes(task.due_time) ?? startMinutes
   const startLabel = formatTimeDisplay(minutesToTimeString(actualStartMin), timeFormat)
@@ -78,7 +76,7 @@ export function CalendarTimeBlock({
     const startY = e.clientY
     const initialDuration = durationMinutes
     const maxDuration = END_MINUTES - startMinutes
-    const pxPer15Min = SLOT_HEIGHT_PX / 2
+    const pxPer15Min = slotHeight / 2
 
     setResizingMinutes(initialDuration)
     resizeMinutesRef.current = initialDuration
@@ -86,21 +84,20 @@ export function CalendarTimeBlock({
     const onPointerMove = (moveEvent: PointerEvent) => {
       const deltaY = moveEvent.clientY - startY
       const deltaSteps = Math.round(deltaY / pxPer15Min)
-      const nextDuration = Math.max(
-        15,
-        Math.min(maxDuration, initialDuration + deltaSteps * 15)
-      )
-      resizeMinutesRef.current = nextDuration
-      setResizingMinutes(nextDuration)
+      const nextDuration = Math.max(15, Math.min(maxDuration, initialDuration + deltaSteps * 15))
+      if (nextDuration !== resizeMinutesRef.current) {
+        resizeMinutesRef.current = nextDuration
+        setResizingMinutes(nextDuration)
+      }
     }
 
-    const onPointerUp = () => {
+    const onPointerUp = (event: PointerEvent) => {
       window.removeEventListener('pointermove', onPointerMove)
       window.removeEventListener('pointerup', onPointerUp)
       window.removeEventListener('pointercancel', onPointerUp)
       const committed = resizeMinutesRef.current
       setResizingMinutes(null)
-      if (committed !== initialDuration) {
+      if (event.type !== 'pointercancel' && committed !== initialDuration) {
         onResizeDuration(task.id, committed)
       }
     }
@@ -125,7 +122,7 @@ export function CalendarTimeBlock({
         }
       }}
       style={{
-        top: `${topPx}px`,
+        top: (topPx / SLOT_HEIGHT_PX) * slotHeight,
         height: `${effectiveHeightPx - 2}px`,
         left: `calc(${leftPercent}% + 2px)`,
         width: `calc(${widthPercent}% - 4px)`,

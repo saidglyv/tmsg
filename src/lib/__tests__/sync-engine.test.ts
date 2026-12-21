@@ -1,8 +1,14 @@
 import 'fake-indexeddb/auto'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { getDictionary } from '@/i18n'
+import { finishOnboarding, initializeOnboarding } from '@/lib/onboarding'
 import {
-  clearAllIdbStores, finishQueueAttempt, getAllSyncQueueItems, getSyncQueueCount,
-  migrateLegacyQueue, putSyncQueueItem,
+  clearAllIdbStores,
+  finishQueueAttempt,
+  getAllSyncQueueItems,
+  getSyncQueueCount,
+  migrateLegacyQueue,
+  putSyncQueueItem,
 } from '@/lib/idb-storage'
 import { bootstrapSync } from '@/lib/sync-bootstrap'
 import { syncEngine } from '@/lib/sync-engine'
@@ -19,27 +25,47 @@ import type { DbTaskRow, Task } from '@/types'
 
 const client = vi.hoisted(() => ({
   auth: { getSession: vi.fn(), onAuthStateChange: vi.fn(), signOut: vi.fn() },
-  from: vi.fn(), channel: vi.fn(), removeChannel: vi.fn(),
+  from: vi.fn(),
+  channel: vi.fn(),
+  removeChannel: vi.fn(),
 }))
 vi.mock('@/lib/supabase', () => ({ supabase: client, isSupabaseConfigured: true }))
 
 function deferred<T>() {
   let resolve!: (result: T) => void
-  const promise = new Promise<T>((done) => { resolve = done })
+  const promise = new Promise<T>((done) => {
+    resolve = done
+  })
   return { promise, resolve }
 }
 
 const stamp = '2026-12-01T10:00:00.000Z'
 const task: Task = {
-  id: 'shared-id', title: 'Draft', project_id: null, description_md: '',
-  status: 'todo', is_completed: false, priority: 0, order: 1, tags: [],
-  recurrence: null, due_date: null, due_time: null, duration_min: null,
-  completed_at: null, focused_minutes: 0, pomodoro_sessions: 0,
-  created_at: stamp, updated_at: stamp, subtasks: [],
+  id: 'shared-id',
+  title: 'Draft',
+  project_id: null,
+  description_md: '',
+  status: 'todo',
+  is_completed: false,
+  priority: 0,
+  order: 1,
+  tags: [],
+  recurrence: null,
+  due_date: null,
+  due_time: null,
+  duration_min: null,
+  completed_at: null,
+  focused_minutes: 0,
+  pomodoro_sessions: 0,
+  created_at: stamp,
+  updated_at: stamp,
+  subtasks: [],
 }
 const session = (id: string) => ({ user: { id, email: id + '@example.org' } })
-const serverTask = (user_id: string, patch: Partial<Task> = {}): DbTaskRow =>
-  ({ user_id, ...taskToDbRow({ ...task, title: user_id, ...patch }) })
+const serverTask = (user_id: string, patch: Partial<Task> = {}): DbTaskRow => ({
+  user_id,
+  ...taskToDbRow({ ...task, title: user_id, ...patch }),
+})
 const ok = { error: null, status: 201, data: [{ updated_at: stamp }] }
 const bad = { error: { message: 'invalid row' }, status: 400, data: null }
 type Reply = typeof ok | typeof bad
@@ -64,7 +90,9 @@ function mockTransport() {
       if (options.table === 'tasks') onTask = callback
       return this
     },
-    subscribe() { return this },
+    subscribe() {
+      return this
+    },
   }))
   // Ignore aborts deliberately. Late completions must be harmless even on a
   // transport that has already sent the request and cannot cancel it.
@@ -104,7 +132,11 @@ beforeEach(async () => {
   vi.resetAllMocks()
   const storage = new Map<string, string>()
   vi.stubGlobal('window', {
-    addEventListener: vi.fn(), removeEventListener: vi.fn(), confirm, setTimeout, clearTimeout,
+    addEventListener: vi.fn(),
+    removeEventListener: vi.fn(),
+    confirm,
+    setTimeout,
+    clearTimeout,
     localStorage: {
       getItem: (key: string) => storage.get(key) ?? null,
       setItem: (key: string, value: string) => storage.set(key, value),
@@ -112,8 +144,11 @@ beforeEach(async () => {
     },
   })
   vi.stubGlobal('navigator', { onLine: true, language: 'en' })
-  await waitFor(() => expect([useTaskStore, useHabitsStore, useFocusStore]
-    .every((store) => store.persist.hasHydrated())).toBe(true))
+  await waitFor(() =>
+    expect(
+      [useTaskStore, useHabitsStore, useFocusStore].every((store) => store.persist.hasHydrated())
+    ).toBe(true)
+  )
   await clearAllIdbStores()
   useTaskStore.setState({ projects: [], tasks: [] })
   useHabitsStore.setState({ habits: [] })
@@ -129,6 +164,34 @@ afterEach(() => {
   useUndoStore.getState().dismissUndo()
   vi.restoreAllMocks()
   vi.unstubAllGlobals()
+})
+
+it('keeps first-run setup open across email login and syncs only the chosen projects and preferences', async () => {
+  client.auth.getSession.mockResolvedValue({ data: { session: null } })
+  useSyncStore.setState({ localOnlyMode: false })
+  cleanup = bootstrapSync()
+  await waitFor(() => expect(useSyncStore.getState().authInitialized).toBe(true))
+  initializeOnboarding()
+  expect(useSettingsStore.getState().onboardingStep).toBe('welcome')
+  useSettingsStore.getState().setOnboardingStep('email')
+  changeAccount('A')
+  await ready()
+  const { cloud, local } = useSettingsStore.getState()
+  expect(local.onboardingCompleted).toBe(false)
+  const settings = { enabledModules: { ...cloud.enabledModules, habits: false }, accentColor: '#14b8a6' }
+  finishOnboarding(settings, ['work'], getDictionary('en'))
+  await syncEngine.flushQueue()
+  expect(send.mock.calls).toHaveLength(2)
+  expect(send).toHaveBeenCalledWith('projects', expect.objectContaining({ user_id: 'A', name: 'Work' }))
+  expect(send).toHaveBeenCalledWith(
+    'user_settings',
+    expect.objectContaining({
+      user_id: 'A',
+      settings: { ...cloud, ...settings },
+    })
+  )
+  expect(useSettingsStore.getState().local.onboardingCompleted).toBe(true)
+  expect(useSyncStore.getState()).toMatchObject({ user: { id: 'A' }, localOnlyMode: false })
 })
 
 describe('session boundaries (A1)', () => {
@@ -191,27 +254,28 @@ describe('session boundaries (A1)', () => {
 })
 
 describe('queue concurrency (A2)', () => {
-  it.each([['failure', bad], ['success', ok]] as const)(
-    'retains V2 on V1 %s in the same millisecond', async (_label, response) => {
-      await ready()
-      const late = deferred<Reply>()
-      send.mockReturnValueOnce(late.promise)
-      syncEngine.enqueueTaskUpsert({ ...task, title: 'V1' })
-      const first = syncEngine.flushQueue()
-      expect(syncEngine.flushQueue()).toBe(first)
-      await waitFor(() => expect(send).toHaveBeenCalledOnce())
-      const [v1] = await getAllSyncQueueItems('A')
-      syncEngine.enqueueTaskUpsert({ ...task, title: 'V2' })
-      const [v2] = await getAllSyncQueueItems('A')
-      expect(v2.mutationId).not.toBe(v1.mutationId)
-      expect(v2.updatedAt).toBe(v1.updatedAt)
-      late.resolve(response)
-      await first
-      expect(await getAllSyncQueueItems('A')).toEqual([v2])
-      expect(v2).toMatchObject({ retryCount: 0, payload: { title: 'V2' } })
-      expect(useSyncStore.getState().status).not.toBe('synced')
-    }
-  )
+  it.each([
+    ['failure', bad],
+    ['success', ok],
+  ] as const)('retains V2 on V1 %s in the same millisecond', async (_label, response) => {
+    await ready()
+    const late = deferred<Reply>()
+    send.mockReturnValueOnce(late.promise)
+    syncEngine.enqueueTaskUpsert({ ...task, title: 'V1' })
+    const first = syncEngine.flushQueue()
+    expect(syncEngine.flushQueue()).toBe(first)
+    await waitFor(() => expect(send).toHaveBeenCalledOnce())
+    const [v1] = await getAllSyncQueueItems('A')
+    syncEngine.enqueueTaskUpsert({ ...task, title: 'V2' })
+    const [v2] = await getAllSyncQueueItems('A')
+    expect(v2.mutationId).not.toBe(v1.mutationId)
+    expect(v2.updatedAt).toBe(v1.updatedAt)
+    late.resolve(response)
+    await first
+    expect(await getAllSyncQueueItems('A')).toEqual([v2])
+    expect(v2).toMatchObject({ retryCount: 0, payload: { title: 'V2' } })
+    expect(useSyncStore.getState().status).not.toBe('synced')
+  })
 
   it('waits for the active flush before starting a pull', async () => {
     await ready()
@@ -241,10 +305,10 @@ it('A3: reconciles an ignored stale edit with the newer server tombstone', async
   send.mockImplementation(async (_table, row) => {
     // PostgreSQL BEFORE UPDATE skips a stale upsert (zero returned rows).
     return Date.parse(String(row.updated_at)) < Date.parse(tombstone.updated_at)
-      ? { ...ok, data: [] } : ok
+      ? { ...ok, data: [] }
+      : ok
   })
-  page.mockImplementation(async (table, _id, start) =>
-    table === 'tasks' && !start ? [tombstone] : [])
+  page.mockImplementation(async (table, _id, start) => (table === 'tasks' && !start ? [tombstone] : []))
   useSyncStore.getState().setIsOnline(true)
   await syncEngine.syncNow()
   await syncEngine.syncNow()
@@ -271,7 +335,8 @@ it('F7: merges two independent offline completions into one occurrence per serie
   expect(complete('unrelated').id).not.toBe(device1.id)
   useTaskStore.setState({ tasks: [device2] })
   page.mockImplementation(async (table, id, start) =>
-    table === 'tasks' && !start ? [serverTask(id, device1)] : [])
+    table === 'tasks' && !start ? [serverTask(id, device1)] : []
+  )
   await ready()
   expect(useTaskStore.getState().tasks.map((t) => t.id)).toEqual([device1.id])
   useTaskStore.getState().toggleTaskComplete(device1.id)
@@ -280,7 +345,7 @@ it('F7: merges two independent offline completions into one occurrence per serie
 
 it('continues after a bad row and keeps it visible after the retry limit', async () => {
   await ready()
-  send.mockImplementation(async (_table, row) => row.id === 'bad' ? bad : ok)
+  send.mockImplementation(async (_table, row) => (row.id === 'bad' ? bad : ok))
   syncEngine.enqueueTaskUpsert({ ...task, id: 'bad' })
   syncEngine.enqueueTaskUpsert({ ...task, id: 'good' })
   for (let i = 0; i < 4; i++) await syncEngine.flushQueue()
@@ -302,7 +367,8 @@ it('retains failed cloud settings across a cache clear without reporting success
 it('reads all pages, including the last partial page, with a stable offset', async () => {
   const rows = Array.from({ length: 1001 }, (_, i) => serverTask('A', { id: String(i) }))
   page.mockImplementation(async (table, _id, start, end) =>
-    table === 'tasks' ? rows.slice(start, end + 1) : [])
+    table === 'tasks' ? rows.slice(start, end + 1) : []
+  )
   await ready()
   expect(page).toHaveBeenCalledWith('tasks', 'A', 1000, 1999)
   expect(useTaskStore.getState().tasks).toHaveLength(rows.length)
@@ -326,9 +392,17 @@ it('keeps fallback counts, ownership and mutation checks consistent across IDB r
 })
 
 it('never assigns an ownerless v1 queue to the next account', async () => {
-  window.localStorage.setItem('tmsg-sync-queue-v1', JSON.stringify([{
-    table: 'tasks', recordId: task.id, queueKey: 'tasks:' + task.id, payload: taskToDbRow(task),
-  }]))
+  window.localStorage.setItem(
+    'tmsg-sync-queue-v1',
+    JSON.stringify([
+      {
+        table: 'tasks',
+        recordId: task.id,
+        queueKey: 'tasks:' + task.id,
+        payload: taskToDbRow(task),
+      },
+    ])
+  )
   await migrateLegacyQueue(null)
   await migrateLegacyQueue('B')
   expect(await getSyncQueueCount('B')).toBe(0)
@@ -353,26 +427,46 @@ it('only syncs after the last persisted store finishes hydration', async () => {
 
 it('removes untouched v1 examples and preserves edited tasks and their parent', async () => {
   useTaskStore.setState({
-    projects: [{
-      id: 'proj-work', name: 'Work', icon: 'folder', color: '#112233', order: 0,
-      created_at: stamp, updated_at: stamp,
-    }],
+    projects: [
+      {
+        id: 'proj-work',
+        name: 'Work',
+        icon: 'folder',
+        color: '#112233',
+        order: 0,
+        created_at: stamp,
+        updated_at: stamp,
+      },
+    ],
     tasks: [
       { ...task, id: 'task-sample-1' },
       { ...task, id: 'task-sample-2', project_id: 'proj-work', updated_at: '2026-12-02T00:00:00Z' },
     ],
   })
-  useHabitsStore.setState({ habits: [{
-    id: 'habit-water', name: 'Water', color: '#112233', icon: 'droplets',
-    daily_goal: 1, unit: 'times', logs: {}, order: 0, created_at: stamp, updated_at: stamp,
-  }] })
+  useHabitsStore.setState({
+    habits: [
+      {
+        id: 'habit-water',
+        name: 'Water',
+        color: '#112233',
+        icon: 'droplets',
+        daily_goal: 1,
+        unit: 'times',
+        logs: {},
+        order: 0,
+        created_at: stamp,
+        updated_at: stamp,
+      },
+    ],
+  })
   await ready()
   expect(send.mock.calls.map(([, row]) => row.id)).toEqual(['proj-work', 'task-sample-2'])
   expect(useHabitsStore.getState().habits).toEqual([])
 })
 
 it.each(['deleteProject', 'removeRemoteProject'] as const)(
-  'clears the default project on %s', (remove) => {
+  'clears the default project on %s',
+  (remove) => {
     const project = { id: 'p', name: 'Inbox', icon: 'folder' as const, color: '#123456', order: 0 }
     useTaskStore.setState({ projects: [project] })
     useSettingsStore.getState().updateCloudSettings({ defaultProjectId: project.id })
@@ -386,7 +480,10 @@ it('keeps the SDK session visible on sign-out failure instead of pretending to l
   client.auth.signOut.mockResolvedValue({ error: { message: 'sign-out failed' } })
   expect(await syncEngine.signOut()).toBe(false)
   expect(useSyncStore.getState()).toMatchObject({
-    user: { id: 'A' }, status: 'error', lastError: 'sign-out failed', authInitialized: true,
+    user: { id: 'A' },
+    status: 'error',
+    lastError: 'sign-out failed',
+    authInitialized: true,
   })
 })
 
@@ -416,4 +513,15 @@ it('does not replay a superseded IDB copy after acknowledging a fallback edit', 
   expect(await getSyncQueueCount('A')).toBe(0)
   broken.mockRestore()
   expect(await getSyncQueueCount('A')).toBe(0)
+})
+
+it('preserves local organizer records at first login and clears them on account switch', async () => {
+  useSyncStore.setState({ localOnlyMode: true })
+  const settings = useSettingsStore.getState()
+  settings.updateCloudSettings({ mobile: { ...settings.cloud.mobile, tags: ['from-local'] } })
+  await ready()
+  expect(useSettingsStore.getState().cloud.mobile.tags).toEqual(['from-local'])
+  changeAccount('B')
+  await ready('B')
+  expect(useSettingsStore.getState().cloud.mobile.tags).toEqual([])
 })

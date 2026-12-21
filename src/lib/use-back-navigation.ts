@@ -1,65 +1,56 @@
-import { useEffect, useRef } from 'react'
+import { useLayoutEffect, useRef, useSyncExternalStore } from 'react'
+import { layers } from './layers'
 
-/**
- * Intercepts Android hardware / gesture Back navigation via History API (`pushState` + `popstate`)
- * so active sheets, modals, drawers, search, multi-select, or secondary views close first
- * instead of exiting the WebView application, while cleanly unwinding the sentinel when layers
- * are dismissed via UI controls so exiting requires only a single Back gesture.
- */
-export function useBackNavigation(
-  hasActiveLayer: boolean,
-  onPopTopLayer: () => boolean
-): void {
-  const sentinelActiveRef = useRef(false)
-  const ignoringProgrammaticPopRef = useRef(false)
-  const latestHandlerRef = useRef(onPopTopLayer)
-  const hasActiveLayerRef = useRef(hasActiveLayer)
-
-  useEffect(() => {
-    latestHandlerRef.current = onPopTopLayer
-    hasActiveLayerRef.current = hasActiveLayer
-  }, [onPopTopLayer, hasActiveLayer])
-
-  useEffect(() => {
-    if (typeof window === 'undefined') return
-
-    if (hasActiveLayer && !sentinelActiveRef.current) {
-      window.history.pushState({ tmsgLayer: true }, '')
-      sentinelActiveRef.current = true
-    } else if (!hasActiveLayer && sentinelActiveRef.current) {
-      sentinelActiveRef.current = false
-      const state = window.history.state as { tmsgLayer?: boolean } | null
-      if (state?.tmsgLayer) {
-        ignoringProgrammaticPopRef.current = true
+export function useBackNavigation(hasRoute: boolean, popRoute: () => boolean) {
+  const hasLayer = useSyncExternalStore(layers.subscribe, layers.hasLayers)
+  const active = hasRoute || hasLayer
+  const route = useRef(popRoute)
+  const popping = useRef(false)
+  const reconcile = useRef(() => {})
+  useLayoutEffect(() => {
+    route.current = popRoute
+    // Android delivers one cancelable event directly. Only browser history needs a sentinel.
+    reconcile.current = () => {
+      if (window.TmsgNative || popping.current) return
+      const marked = !!window.history.state?.tmsgLayer
+      if (active && !marked) window.history.pushState({ tmsgLayer: true }, '')
+      else if (!active && marked) {
+        popping.current = true
         window.history.back()
       }
     }
-  }, [hasActiveLayer])
+    reconcile.current()
+  }, [active, popRoute])
 
-  useEffect(() => {
-    if (typeof window === 'undefined') return
-
-    const handlePopState = () => {
-      if (ignoringProgrammaticPopRef.current) {
-        ignoringProgrammaticPopRef.current = false
+  useLayoutEffect(() => {
+    const back = () => layers.back() || route.current()
+    const native = (event: Event) => {
+      if (!event.defaultPrevented && back()) event.preventDefault()
+    }
+    const key = (event: KeyboardEvent) => {
+      if (
+        event.key !== 'Escape' ||
+        event.defaultPrevented ||
+        !window.matchMedia('(max-width: 767px)').matches
+      )
         return
-      }
-
-      sentinelActiveRef.current = false
-      if (!hasActiveLayerRef.current) return
-
-      const handled = latestHandlerRef.current()
-      if (handled) {
-        window.setTimeout(() => {
-          if (hasActiveLayerRef.current && !sentinelActiveRef.current) {
-            window.history.pushState({ tmsgLayer: true }, '')
-            sentinelActiveRef.current = true
-          }
-        }, 0)
+      if (back()) {
+        event.preventDefault()
+        event.stopImmediatePropagation()
       }
     }
-
-    window.addEventListener('popstate', handlePopState)
-    return () => window.removeEventListener('popstate', handlePopState)
+    const history = () => {
+      if (!popping.current) back()
+      popping.current = false
+      queueMicrotask(() => reconcile.current())
+    }
+    window.addEventListener('tmsg-back', native)
+    window.addEventListener('keydown', key, true)
+    window.addEventListener('popstate', history)
+    return () => {
+      window.removeEventListener('tmsg-back', native)
+      window.removeEventListener('keydown', key, true)
+      window.removeEventListener('popstate', history)
+    }
   }, [])
 }

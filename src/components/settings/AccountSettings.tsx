@@ -1,3 +1,9 @@
+import { Score } from '@/components/analytics/Score'
+import { useTaskStore } from '@/stores/useTaskStore'
+import { useHabitsStore } from '@/stores/useHabitsStore'
+import { useFocusStore } from '@/stores/useFocusStore'
+import { useTodayISO } from '@/hooks/useTodayISO'
+import { isTwelveHourClock } from '@/lib/date-utils'
 import { useState } from 'react'
 import { Loader2, RefreshCw } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -9,6 +15,10 @@ import { useSettingsStore } from '@/stores/useSettingsStore'
 import { useSyncStore } from '@/stores/useSyncStore'
 
 export function AccountSettings() {
+  const tasks = useTaskStore((s) => s.tasks)
+  const habits = useHabitsStore((s) => s.habits)
+  const sessions = useFocusStore((s) => s.focus_sessions)
+  const today = useTodayISO()
   const { t, locale } = useTranslation()
   const setOpen = useSettingsStore((s) => s.setSettingsOpen)
   const cloud = useSettingsStore((s) => s.cloud)
@@ -58,6 +68,7 @@ export function AccountSettings() {
 
   return (
     <div className="space-y-5">
+      <Score tasks={tasks} sessions={sessions} habits={habits} today={today} />
       {/* Live Sync Status */}
       <div className="space-y-3 rounded-2xl border border-border bg-card/60 p-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
@@ -73,12 +84,7 @@ export function AccountSettings() {
               disabled={syncStatus === 'syncing'}
               className="gap-1.5 text-xs"
             >
-              <RefreshCw
-                className={cn(
-                  'h-3.5 w-3.5',
-                  syncStatus === 'syncing' && 'animate-spin'
-                )}
-              />
+              <RefreshCw className={cn('h-3.5 w-3.5', syncStatus === 'syncing' && 'animate-spin')} />
               {t.settings.dataTab.syncNowBtn}
             </Button>
           )}
@@ -86,9 +92,7 @@ export function AccountSettings() {
 
         <div className="grid grid-cols-3 gap-2.5 text-xs">
           <div className="rounded-xl border border-border/70 bg-background/50 p-2.5">
-            <span className="text-xs text-muted-foreground">
-              {t.settings.dataTab.statusLabel}
-            </span>
+            <span className="text-xs text-muted-foreground">{t.settings.dataTab.statusLabel}</span>
             <p className="mt-0.5 font-semibold text-foreground">
               {!user
                 ? t.sync.local
@@ -103,27 +107,21 @@ export function AccountSettings() {
           </div>
 
           <div className="rounded-xl border border-border/70 bg-background/50 p-2.5">
-            <span className="text-xs text-muted-foreground">
-              {t.settings.dataTab.lastSyncLabel}
-            </span>
+            <span className="text-xs text-muted-foreground">{t.settings.dataTab.lastSyncLabel}</span>
             <p className="mt-0.5 truncate font-semibold text-foreground">
               {lastSyncedAt
                 ? new Date(lastSyncedAt).toLocaleTimeString(locale, {
                     hour: '2-digit',
                     minute: '2-digit',
-                    hour12: cloud.timeFormat === '12h',
+                    hour12: isTwelveHourClock(cloud.timeFormat),
                   })
                 : t.sync.neverSynced}
             </p>
           </div>
 
           <div className="rounded-xl border border-border/70 bg-background/50 p-2.5">
-            <span className="text-xs text-muted-foreground">
-              {t.settings.dataTab.queueLabel}
-            </span>
-            <p className="mt-0.5 font-semibold tabular-nums text-foreground">
-              {pendingCount}
-            </p>
+            <span className="text-xs text-muted-foreground">{t.settings.dataTab.queueLabel}</span>
+            <p className="mt-0.5 font-semibold tabular-nums text-foreground">{pendingCount}</p>
           </div>
         </div>
       </div>
@@ -176,9 +174,7 @@ export function AccountSettings() {
               </Button>
             </form>
 
-            {profileMessage && (
-              <p className="text-xs font-medium text-primary">{profileMessage}</p>
-            )}
+            {profileMessage && <p className="text-xs font-medium text-primary">{profileMessage}</p>}
 
             <div className="pt-1">
               <Button

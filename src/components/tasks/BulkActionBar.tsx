@@ -1,16 +1,9 @@
+import { ShareText } from '@/components/ui/DeviceActions'
 import { requestTaskDeletion } from '@/lib/task-deletion'
 import { useUiStore } from '@/stores/useUiStore'
 import { useTaskStore } from '@/stores/useTaskStore'
 import { AnimatePresence, motion } from 'framer-motion'
-import {
-  Calendar,
-  Check,
-  CheckCheck,
-  Flag,
-  FolderOpen,
-  Trash2,
-  X,
-} from 'lucide-react'
+import { Calendar, Check, CheckCheck, Flag, FolderOpen, Trash2, X } from 'lucide-react'
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -39,6 +32,7 @@ export function BulkActionBar({ visibleTaskIds }: BulkActionBarProps) {
   const bulkCompleteTasks = useTaskStore((s) => s.bulkCompleteTasks)
   const bulkUpdateTasks = useTaskStore((s) => s.bulkUpdateTasks)
 
+  const tasks = useTaskStore((s) => s.tasks)
   const count = selectedIds.length
   const allVisibleSelected =
     visibleTaskIds.length > 0 && visibleTaskIds.every((id) => selectedIds.includes(id))
@@ -57,6 +51,12 @@ export function BulkActionBar({ visibleTaskIds }: BulkActionBarProps) {
             <span className="rounded-md bg-primary/15 px-2 py-0.5 font-semibold tabular-nums text-primary">
               {t.bulk.selectedCount.replace('{count}', String(count))}
             </span>
+            <ShareText
+              text={tasks
+                .filter((x) => selectedIds.includes(x.id))
+                .map((x) => '• ' + x.title)
+                .join('\n')}
+            />
             {!allVisibleSelected && visibleTaskIds.length > 1 && (
               <button
                 type="button"
@@ -109,9 +109,7 @@ export function BulkActionBar({ visibleTaskIds }: BulkActionBarProps) {
                 </DropdownMenuItem>
                 <DropdownMenuSeparator />
                 <DropdownMenuItem
-                  onClick={() =>
-                    bulkUpdateTasks(selectedIds, { due_date: null, due_time: null })
-                  }
+                  onClick={() => bulkUpdateTasks(selectedIds, { due_date: null, due_time: null })}
                 >
                   {t.tasks.clearDate}
                 </DropdownMenuItem>
@@ -154,9 +152,7 @@ export function BulkActionBar({ visibleTaskIds }: BulkActionBarProps) {
                 </button>
               </DropdownMenuTrigger>
               <DropdownMenuContent align="center" side="top">
-                <DropdownMenuItem
-                  onClick={() => bulkUpdateTasks(selectedIds, { project_id: null })}
-                >
+                <DropdownMenuItem onClick={() => bulkUpdateTasks(selectedIds, { project_id: null })}>
                   {t.nav.inbox}
                 </DropdownMenuItem>
                 {projects.length > 0 && <DropdownMenuSeparator />}
@@ -165,10 +161,7 @@ export function BulkActionBar({ visibleTaskIds }: BulkActionBarProps) {
                     key={p.id}
                     onClick={() => bulkUpdateTasks(selectedIds, { project_id: p.id })}
                   >
-                    <span
-                      className="h-2 w-2 rounded-full"
-                      style={{ backgroundColor: p.color }}
-                    />
+                    <span className="h-2 w-2 rounded-full" style={{ backgroundColor: p.color }} />
                     <span>{p.name}</span>
                   </DropdownMenuItem>
                 ))}

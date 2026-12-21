@@ -1,3 +1,4 @@
+import { useMobile } from '@/stores/mobile'
 import { useUiStore } from '@/stores/useUiStore'
 import { useTaskStore } from '@/stores/useTaskStore'
 import { Pause, Play, Timer, Volume2 } from 'lucide-react'
@@ -22,6 +23,7 @@ export function MiniTimerIndicator({
   const mode = useFocusStore((s) => s.mode)
   const durations = useFocusStore((s) => s.durations)
   const remainingSeconds = useFocusStore((s) => s.remainingSeconds)
+  const strict = useMobile().strict
   const isRunning = useFocusStore((s) => s.isRunning)
   const linkedTaskId = useFocusStore((s) => s.linkedTaskId)
   const noisePlaying = useFocusStore((s) => s.noisePlaying)
@@ -36,9 +38,7 @@ export function MiniTimerIndicator({
 
   if (!isActive) return null
 
-  const linkedTask = linkedTaskId
-    ? (tasks.find((item) => item.id === linkedTaskId) ?? null)
-    : null
+  const linkedTask = linkedTaskId ? (tasks.find((item) => item.id === linkedTaskId) ?? null) : null
   const modeLabels = getPomodoroModeLabels(mode, t)
   const progress =
     fullDurationSec > 0
@@ -80,6 +80,7 @@ export function MiniTimerIndicator({
 
         <button
           type="button"
+          disabled={strict && isRunning}
           onClick={toggleTimer}
           aria-label={isRunning ? t.pomodoro.pause : t.pomodoro.start}
           className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-primary/15 text-primary hover:bg-primary/25"
@@ -114,9 +115,7 @@ export function MiniTimerIndicator({
               <span className="font-mono text-xs font-semibold tabular-nums text-foreground">
                 {formatTimerClock(remainingSeconds)}
               </span>
-              <span className="text-[10px] text-muted-foreground">
-                {modeLabels.shortLabel}
-              </span>
+              <span className="text-[10px] text-muted-foreground">{modeLabels.shortLabel}</span>
               {noisePlaying && <Volume2 className="h-3 w-3 text-primary" />}
             </div>
             <p className="truncate text-xs text-muted-foreground">
@@ -127,6 +126,7 @@ export function MiniTimerIndicator({
 
         <button
           type="button"
+          disabled={strict && isRunning}
           onClick={toggleTimer}
           aria-label={isRunning ? t.pomodoro.pause : t.pomodoro.start}
           className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-primary text-primary-foreground shadow-xs transition-colors hover:bg-primary/90"

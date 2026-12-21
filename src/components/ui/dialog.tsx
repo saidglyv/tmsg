@@ -4,7 +4,8 @@ import { X } from 'lucide-react'
 import { useTranslation } from '@/i18n/useTranslation'
 import { cn } from '@/lib/utils'
 
-const Dialog = DialogPrimitive.Root
+import { DialogRoot } from './layer-root'
+const Dialog = DialogRoot
 const DialogTrigger = DialogPrimitive.Trigger
 const DialogPortal = DialogPrimitive.Portal
 const DialogClose = DialogPrimitive.Close
@@ -62,7 +63,7 @@ function DialogHeader({ className, ...props }: React.HTMLAttributes<HTMLDivEleme
 function DialogFooter({ className, ...props }: React.HTMLAttributes<HTMLDivElement>) {
   return (
     <div
-      className={cn('flex flex-col-reverse sm:flex-row sm:justify-end sm:space-x-2', className)}
+      className={cn('dialog-footer flex flex-wrap items-center justify-end gap-2', className)}
       {...props}
     />
   )

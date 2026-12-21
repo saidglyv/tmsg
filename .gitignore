@@ -25,6 +25,32 @@ dist-android
 *.keystore
 *.jks
 keystore.properties
+key.properties
+local.properties
+*.apk
+*.aab
+*.apks
+*.apk.idsig
+*.p12
+*.pfx
+*.pem
+*.key
+*.mobileprovision
+*.tsbuildinfo
+.gradle/
+.kotlin/
+.vite/
+.cache/
+.eslintcache
+.npm/
+.envrc
+coverage/
+playwright-report/
+test-results/
+*.gfx
+*-gfxinfo.txt
+*.hprof
+*.dmp
 
 # Editor directories and files
 .vscode/*
