@@ -1,3 +1,4 @@
+import { Choice } from '@/components/ui/fields'
 import { useConfirmation } from '@/lib/confirmation'
 import { useUiStore } from '@/stores/useUiStore'
 import { useIsMobileViewport } from '../ui/responsive-modal'
@@ -117,14 +118,12 @@ export function TabSettings() {
   return (
     <section className="prefs">
       {!phone && (
-        <label className="pref-row">
-          {m('limit')}
-          <select value={p.limit} onChange={(e) => configure({ limit: +e.target.value })}>
-            {[3, 4, 5, 6].map((x) => (
-              <option key={x}>{x}</option>
-            ))}
-          </select>
-        </label>
+        <Choice
+          label={m('limit')}
+          value={p.limit}
+          onChange={(next) => configure({ limit: +next })}
+          options={[...[3, 4, 5, 6].map((n) => [n, n] as const)]}
+        />
       )}
       <div
         className="tab-preview mt-3 flex justify-around rounded-xl border border-border bg-background py-3 text-primary"
@@ -202,24 +201,23 @@ function TagRow({ tag, count }: { tag: string; count: number }) {
           <Trash2 size={17} />
         </button>
       </div>
-      <label className="pref-row">
-        #{tag} · {count}
-        <select
-          value={prefs.visibility[key] ?? 'show'}
-          onChange={(e) =>
-            configure({
-              visibility: {
-                ...prefs.visibility,
-                [key]: e.target.value as 'show' | 'hide' | 'auto',
-              },
-            })
-          }
-        >
-          <option value="show">{t.common.show}</option>
-          <option value="auto">{m('auto')}</option>
-          <option value="hide">{t.common.hide}</option>
-        </select>
-      </label>
+      <Choice
+        label={'#' + tag + ' · ' + count}
+        value={prefs.visibility[key] ?? 'show'}
+        onChange={(next) =>
+          configure({
+            visibility: {
+              ...prefs.visibility,
+              [key]: next as 'show' | 'hide' | 'auto',
+            },
+          })
+        }
+        options={[
+          ['show', t.common.show],
+          ['auto', m('auto')],
+          ['hide', t.common.hide],
+        ]}
+      />
     </div>
   )
 }
@@ -246,21 +244,21 @@ export function ListSettings() {
     <section className="prefs">
       <h3>{m('lists')}</h3>
       {items.map(({ id, name }) => (
-        <label key={id} className="pref-row">
-          {name}
-          <select
-            value={p.visibility[id] ?? 'show'}
-            onChange={(e) =>
-              configure({
-                visibility: { ...p.visibility, [id]: e.target.value as 'show' | 'hide' | 'auto' },
-              })
-            }
-          >
-            <option value="show">{t.common.show}</option>
-            <option value="auto">{m('auto')}</option>
-            <option value="hide">{t.common.hide}</option>
-          </select>
-        </label>
+        <Choice
+          key={id}
+          label={name}
+          value={p.visibility[id] ?? 'show'}
+          onChange={(next) =>
+            configure({
+              visibility: { ...p.visibility, [id]: next as 'show' | 'hide' | 'auto' },
+            })
+          }
+          options={[
+            ['show', t.common.show],
+            ['auto', m('auto')],
+            ['hide', t.common.hide],
+          ]}
+        />
       ))}
       <h3>{m('folder')}</h3>
       {projects.map((pr) => (
@@ -345,16 +343,13 @@ export function SwipeSettings() {
     <section className="prefs">
       <h3>{m('swipes')}</h3>
       {(['left', 'middleLeft', 'farLeft', 'right', 'farRight'] as const).map((k, i) => (
-        <label key={k} className="pref-row">
-          {['←', '← ←', '← ← ←', '→', '→ →'][i]}
-          <select value={p[k]} onChange={(e) => configure({ [k]: e.target.value })}>
-            {actions.map((x) => (
-              <option key={x} value={x}>
-                {names[x]}
-              </option>
-            ))}
-          </select>
-        </label>
+        <Choice
+          key={k}
+          label={['←', '← ←', '← ← ←', '→', '→ →'][i]}
+          value={p[k]}
+          onChange={(next) => configure({ [k]: next })}
+          options={[...actions.map((x) => [x, names[x]] as const)]}
+        />
       ))}
       <button
         className="pill"

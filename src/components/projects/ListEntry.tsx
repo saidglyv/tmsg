@@ -1,3 +1,5 @@
+import { Button } from '@/components/ui/button'
+import { Choice } from '@/components/ui/fields'
 import { useState } from 'react'
 import { useTranslation } from '@/i18n/useTranslation'
 import { useTaskStore } from '@/stores/useTaskStore'
@@ -27,7 +29,7 @@ export function ListEntry({
     .trim()
   return (
     <form
-      className="prefs grid gap-2"
+      className="prefs editor"
       onSubmit={(e) => {
         e.preventDefault()
         if (!title) return
@@ -44,53 +46,57 @@ export function ListEntry({
         onSave?.(id)
       }}
     >
-      <input
-        required
-        maxLength={100}
-        autoFocus={!!onSave}
-        aria-label={isTag ? m('addTag') : m('label')}
-        value={entry.title}
-        placeholder={isTag ? m('addTag') : m('label')}
-        onChange={(e) => edit({ ...entry, title: e.target.value })}
-      />
-      {!isTag && (
-        <>
-          <input
-            maxLength={100}
-            aria-label={m('tag')}
-            value={entry.tag}
-            placeholder={m('tag')}
-            onChange={(e) => edit({ ...entry, tag: e.target.value })}
-          />
-          <select
-            aria-label={t.tasks.project}
-            value={entry.project}
-            onChange={(e) => edit({ ...entry, project: e.target.value })}
-          >
-            <option value="">{t.common.all}</option>
-            <option value="inbox">{t.nav.inbox}</option>
-            {projects.map((x) => (
-              <option key={x.id} value={x.id}>
-                {x.name}
-              </option>
-            ))}
-          </select>
-          <select
-            aria-label={t.tasks.changePriority}
-            value={entry.priority}
-            onChange={(e) => edit({ ...entry, priority: +e.target.value })}
-          >
-            {([0, 1, 2, 3] as const).map((n) => (
-              <option key={n} value={n}>
-                ≥ {getPriorityLabel(n, t)}
-              </option>
-            ))}
-          </select>
-        </>
-      )}
-      <button disabled={!title} className="min-h-10 rounded-xl bg-primary text-primary-foreground">
-        {initial ? t.common.save : t.common.add}
-      </button>
+      <div className="editor-body">
+        <input
+          className="field"
+          required
+          maxLength={100}
+          autoFocus={!!onSave}
+          aria-label={isTag ? m('addTag') : m('label')}
+          value={entry.title}
+          placeholder={isTag ? m('addTag') : m('label')}
+          onChange={(e) => edit({ ...entry, title: e.target.value })}
+        />
+        {!isTag && (
+          <>
+            <input
+              className="field"
+              maxLength={100}
+              aria-label={m('tag')}
+              value={entry.tag}
+              placeholder={m('tag')}
+              onChange={(e) => edit({ ...entry, tag: e.target.value })}
+            />
+            <div className="setting-group">
+              <Choice
+                label={t.tasks.project}
+                value={entry.project}
+                onChange={(next) => edit({ ...entry, project: next })}
+                options={[
+                  ['', t.common.all],
+                  ['inbox', t.nav.inbox],
+                  ...projects.map((p) => [p.id, p.name] as const),
+                ]}
+              />
+              <Choice
+                label={t.tasks.changePriority}
+                value={entry.priority}
+                onChange={(next) => edit({ ...entry, priority: +next })}
+                options={[
+                  ...([0, 1, 2, 3] as const).map(
+                    (n) => [n, '≥ ' + getPriorityLabel(n, t)] as const
+                  ),
+                ]}
+              />
+            </div>
+          </>
+        )}
+      </div>
+      <div className="editor-footer">
+        <Button type="submit" disabled={!title}>
+          {initial ? t.common.save : t.common.add}
+        </Button>
+      </div>
     </form>
   )
 }

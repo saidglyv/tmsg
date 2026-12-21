@@ -1,7 +1,10 @@
+import { Preview } from './ui/AppearancePicker'
+import { Button } from './ui/button'
+import { Choice, ToggleSwitch } from '@/components/ui/fields'
 import { useConfirmation } from '@/lib/confirmation'
 import { useBackLayer } from '@/lib/layers'
 import { PhonePage } from './layout/PhonePage'
-import { EllipsisVertical } from 'lucide-react'
+import { Check, EllipsisVertical } from 'lucide-react'
 import { useIsMobileViewport } from './ui/responsive-modal'
 import { DateField } from '@/components/ui/DateField'
 import { fromVcards } from '@/lib/birthdays'
@@ -75,9 +78,18 @@ export function CountdownView() {
       anniversary: filter === 'anniversary',
       kind: (filter || 'countdown') as Countdown['kind'],
     })
-  const form = draft && (
+  const kind = draft?.kind ?? (draft?.anniversary ? 'anniversary' : 'countdown')
+  const colors = {
+    birthday: '#e28a38',
+    holiday: '#24ac94',
+    anniversary: '#ed618a',
+    countdown: 'var(--primary)',
+  }
+  const distance = draft && eventDistance(draft, today)
+  const form = draft && distance && (
     <form
-      className="card-stack grid gap-3"
+      id="countdown-form"
+      className="editor-body countdown-form"
       onSubmit={(e) => {
         e.preventDefault()
         if (!draft.title.trim()) return
@@ -85,7 +97,17 @@ export function CountdownView() {
         edit(null)
       }}
     >
+      <Preview
+        icon={symbols[kind]}
+        color={colors[kind]}
+        title={draft.title.trim() || m(kind)}
+        subtitle={formatDateByPattern(distance.occurrence)}
+      >
+        <b>{distance.days ? distance.days + ' ' + t.common.daysShort : t.common.today}</b>
+      </Preview>
       <input
+        className="field w-full"
+        aria-label={m('label')}
         required
         autoFocus={!phone}
         maxLength={256}
@@ -93,79 +115,79 @@ export function CountdownView() {
         value={draft.title}
         onChange={(e) => edit({ ...draft, title: e.target.value })}
       />
-      <DateField
-        aria-label={m('date')}
-        type="date"
-        required
-        value={draft.unknownYear ? eventDistance(draft, today).occurrence : draft.date}
-        onChange={(e) => edit({ ...draft, date: e.target.value, unknownYear: false })}
-      />
-      <select
-        aria-label={t.tasks.recurrence}
-        value={draft.repeat}
-        onChange={(e) => edit({ ...draft, repeat: e.target.value as Countdown['repeat'] })}
-      >
-        {Object.entries(repeat).map(([key, label]) => (
-          <option key={key} value={key}>
-            {label}
-          </option>
-        ))}
-      </select>
-      <select
-        aria-label={m('countdown')}
-        value={draft.kind ?? (draft.anniversary ? 'anniversary' : 'countdown')}
-        onChange={(e) =>
-          edit({
-            ...draft,
-            kind: e.target.value as Countdown['kind'],
-            anniversary: e.target.value === 'anniversary',
-            repeat: e.target.value === 'countdown' ? 'none' : 'yearly',
-          })
-        }
-      >
-        {(['birthday', 'holiday', 'anniversary', 'countdown'] as const).map((k) => (
-          <option key={k} value={k}>
-            {m(k)}
-          </option>
-        ))}
-      </select>
-      <label className="pref-row">
-        {m('lists')}
-        <input
-          type="checkbox"
-          checked={!!draft.show}
-          onChange={(e) => edit({ ...draft, show: e.target.checked })}
+      <div className="setting-group">
+        <DateField
+          triggerText={m('date')}
+          aria-label={m('date')}
+          type="date"
+          required
+          value={draft.unknownYear ? distance.occurrence : draft.date}
+          onChange={(e) => edit({ ...draft, date: e.target.value, unknownYear: false })}
         />
-      </label>
-      <div>{m('reminders')} · 09:00</div>
-      <div className="flex flex-wrap gap-1">
-        {[0, 1, 3, 7, 14, 30].map((n) => (
-          <button
-            key={n}
-            className="pill"
-            type="button"
-            aria-pressed={!!draft.alerts?.includes(n)}
-            onClick={() =>
-              edit({
-                ...draft,
-                alerts: draft.alerts?.includes(n)
-                  ? draft.alerts.filter((x) => x !== n)
-                  : [...(draft.alerts ?? []), n],
-              })
-            }
-          >
-            {n ? '-' + n + ' ' + t.common.daysShort : t.common.today}
+        <Choice
+          label={t.tasks.recurrence}
+          value={draft.repeat}
+          onChange={(next) => edit({ ...draft, repeat: next as Countdown['repeat'] })}
+          options={Object.entries(repeat)}
+        />
+        <Choice
+          label={m('eventKind')}
+          value={kind}
+          onChange={(next) =>
+            edit({
+              ...draft,
+              kind: next as Countdown['kind'],
+              anniversary: next === 'anniversary',
+              repeat: next === 'countdown' ? 'none' : 'yearly',
+            })
+          }
+          options={[
+            ...(['birthday', 'holiday', 'anniversary', 'countdown'] as const).map(
+              (k) => [k, m(k)] as const
+            ),
+          ]}
+        />
+        <label className="pref-row">
+          {m('showInLists')}
+          <ToggleSwitch
+            checked={!!draft.show}
+            onChange={(checked) => edit({ ...draft, show: checked })}
+          />
+        </label>
+      </div>
+      <div className="setting-group">
+        <span>{m('reminders')} · 09:00</span>
+        <div className="grid grid-cols-3 gap-2 mt-2">
+          {[0, 1, 3, 7, 14, 30].map((n) => (
+            <button
+              key={n}
+              className="pill"
+              type="button"
+              aria-pressed={!!draft.alerts?.includes(n)}
+              onClick={() =>
+                edit({
+                  ...draft,
+                  alerts: draft.alerts?.includes(n)
+                    ? draft.alerts.filter((x) => x !== n)
+                    : [...(draft.alerts ?? []), n],
+                })
+              }
+            >
+              {n ? '-' + n + ' ' + t.common.daysShort : t.common.today}
+            </button>
+          ))}
+        </div>
+      </div>
+      {!phone && (
+        <div className="flex justify-end gap-2">
+          <button type="button" className="pill" onClick={() => edit(null)}>
+            {t.common.cancel}
           </button>
-        ))}
-      </div>
-      <div className="flex justify-end gap-2">
-        <button type="button" className="pill" onClick={() => edit(null)}>
-          {t.common.cancel}
-        </button>
-        <button className="rounded-xl bg-primary px-4 text-primary-foreground">
-          {t.common.save}
-        </button>
-      </div>
+          <Button type="submit" disabled={!draft.title.trim()}>
+            {t.common.save}
+          </Button>
+        </div>
+      )}
     </form>
   )
   return (
@@ -242,7 +264,22 @@ export function CountdownView() {
             </div>
           )}
           {phone ? (
-            <PhonePage title={m('countdown')} open={!!draft} close={() => edit(null)}>
+            <PhonePage
+              title={m('countdown')}
+              action={
+                <Button
+                  size="icon"
+                  aria-label={t.common.save}
+                  type="submit"
+                  form="countdown-form"
+                  disabled={!draft?.title.trim()}
+                >
+                  <Check strokeWidth={2.5} />
+                </Button>
+              }
+              open={!!draft}
+              close={() => edit(null)}
+            >
               <div className="phone-scroll prefs">{form}</div>
             </PhonePage>
           ) : (

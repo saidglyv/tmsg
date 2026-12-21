@@ -311,6 +311,8 @@ class MainActivity : TauriActivity() {
     override fun onWebViewCreate(webView: WebView) {
         super.onWebViewCreate(webView)
         surface = webView
+        webView.isVerticalScrollBarEnabled = false
+        webView.isHorizontalScrollBarEnabled = false
         webView.overScrollMode = View.OVER_SCROLL_NEVER
         // Reserve only a small left-edge band for dragging the drawer or the page.
         // System gestures remain available above, below and on the right.

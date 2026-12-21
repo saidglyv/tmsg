@@ -1,3 +1,4 @@
+import { Choice } from '@/components/ui/fields'
 import { useTranslation } from '@/i18n/useTranslation'
 import { useDeviceAppearance, widgetData } from '@/lib/android'
 import { useTaskStore } from '@/stores/useTaskStore'
@@ -14,21 +15,12 @@ export function Widgets() {
   const p = useMobile()
   return (
     <section className="prefs">
-      <label className="pref-row">
-        {m('quick')} · {t.tasks.project}
-        <select
-          className="max-w-44"
-          value={p.widgetList ?? ''}
-          onChange={(e) => configure({ widgetList: e.target.value || undefined })}
-        >
-          <option value="">{t.nav.inbox}</option>
-          {projects.map((pr) => (
-            <option key={pr.id} value={pr.id}>
-              {pr.name}
-            </option>
-          ))}
-        </select>
-      </label>
+      <Choice
+        label={m('quick') + ' · ' + t.tasks.project}
+        value={p.widgetList ?? ''}
+        onChange={(next) => configure({ widgetList: next || undefined })}
+        options={[['', t.nav.inbox], ...projects.map((p) => [p.id, p.name] as const)]}
+      />
       <h3>Android · {m('preview')}</h3>
       <div className="grid gap-3 sm:grid-cols-2">
         {Object.entries(widgetData()).map(([key, [title, body]]) => (

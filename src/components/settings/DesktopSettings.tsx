@@ -1,8 +1,16 @@
+import { Choice } from '@/components/ui/fields'
 import { useEffect, useState } from 'react'
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { useTranslation } from '@/i18n/useTranslation'
 import { keyboardEventToCombo, normalizeCombo } from '@/lib/shortcuts'
-import { fetchDesktopStatus, isDesktopTauri, setDesktopAlwaysOnTop, setDesktopAutostart, setDesktopCloseToTray, setDesktopGlobalShortcut, setDesktopStartMinimized } from '@/lib/tauri-runtime'
+import {
+  fetchDesktopStatus,
+  isDesktopTauri,
+  setDesktopAlwaysOnTop,
+  setDesktopAutostart,
+  setDesktopCloseToTray,
+  setDesktopGlobalShortcut,
+  setDesktopStartMinimized,
+} from '@/lib/tauri-runtime'
 import { cn } from '@/lib/utils'
 import { useSettingsStore } from '@/stores/useSettingsStore'
 import { ToggleSwitch } from './SettingsFields'
@@ -18,9 +26,11 @@ export function DesktopSettings() {
 
   function applySetting(change: Promise<void>, patch: Parameters<typeof updateLocal>[0]) {
     setDesktopFeedback(null)
-    void change.then(() => updateLocal(patch)).catch((error: unknown) => {
-      setDesktopFeedback(String(error))
-    })
+    void change
+      .then(() => updateLocal(patch))
+      .catch((error: unknown) => {
+        setDesktopFeedback(String(error))
+      })
   }
 
   // Sync live desktop status from Tauri Rust backend when opening Desktop tab
@@ -77,16 +87,12 @@ export function DesktopSettings() {
           <h3 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
             {t.settings.desktopTab.desktopTitle}
           </h3>
-          <p className="text-[11px] text-muted-foreground">
-            {t.settings.desktopTab.desktopDesc}
-          </p>
+          <p className="text-[11px] text-muted-foreground">{t.settings.desktopTab.desktopDesc}</p>
         </div>
 
         <div className="flex items-center justify-between gap-4 border-t border-border/60 pt-3">
           <div>
-            <p className="text-xs font-medium text-foreground">
-              {t.settings.desktopTab.autostart}
-            </p>
+            <p className="text-xs font-medium text-foreground">{t.settings.desktopTab.autostart}</p>
             <p className="text-[11px] text-muted-foreground">
               {t.settings.desktopTab.autostartDesc}
             </p>
@@ -104,30 +110,18 @@ export function DesktopSettings() {
 
         {/* Close button behavior */}
         <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border/60 pt-3">
-          <span className="text-xs font-medium text-foreground">
-            {t.settings.desktopTab.closeBehavior}
-          </span>
-          <div className="w-56">
-            <Select
-              value={local.closeBehavior}
-              onValueChange={(val) => {
-                const mode = val as 'tray' | 'quit'
-                applySetting(setDesktopCloseToTray(mode === 'tray'), { closeBehavior: mode })
-              }}
-            >
-              <SelectTrigger className="h-8 text-xs">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="tray">
-                  {t.settings.desktopTab.closeToTray}
-                </SelectItem>
-                <SelectItem value="quit">
-                  {t.settings.desktopTab.closeQuit}
-                </SelectItem>
-              </SelectContent>
-            </Select>
-          </div>
+          <Choice
+            label={t.settings.desktopTab.closeBehavior}
+            value={local.closeBehavior}
+            onChange={(val) => {
+              const mode = val as 'tray' | 'quit'
+              applySetting(setDesktopCloseToTray(mode === 'tray'), { closeBehavior: mode })
+            }}
+            options={[
+              ['tray', t.settings.desktopTab.closeToTray],
+              ['quit', t.settings.desktopTab.closeQuit],
+            ]}
+          />
         </div>
 
         <div className="flex items-center justify-between gap-4 border-t border-border/60 pt-3">
@@ -194,7 +188,9 @@ export function DesktopSettings() {
         </div>
 
         {desktopFeedback && (
-          <p role="status" className="text-xs text-primary">{desktopFeedback}</p>
+          <p role="status" className="text-xs text-primary">
+            {desktopFeedback}
+          </p>
         )}
       </div>
     </div>

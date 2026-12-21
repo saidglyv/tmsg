@@ -636,8 +636,3 @@ html[data-reduce-motion='true'] *::after {
   border-color: var(--border);
   margin: 0.75rem 0;
 }
-
-.markdown-body input[type='checkbox'] {
-  accent-color: var(--primary);
-  margin-right: 0.4rem;
-}

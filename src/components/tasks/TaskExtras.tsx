@@ -1,3 +1,4 @@
+import { Choice, ToggleSwitch, Disclosure } from '@/components/ui/fields'
 import { DateField } from '@/components/ui/DateField'
 import { ShareText } from '@/components/ui/DeviceActions'
 import { TaskFiles } from './TaskFiles'
@@ -14,17 +15,27 @@ import type { Task } from '@/types'
 
 export function DayButtons({ days, change }: { days: number[]; change: (d: number[]) => void }) {
   const { locale } = useTranslation()
+  const week = useSettingsStore((s) => s.cloud.weekStart)
+  const start = [
+    'sunday',
+    'monday',
+    'tuesday',
+    'wednesday',
+    'thursday',
+    'friday',
+    'saturday',
+  ].indexOf(week)
   return (
-    <div className="grid grid-cols-7 gap-1">
-      {Array.from({ length: 7 }, (_, i) => (
+    <div className="day-pills">
+      {Array.from({ length: 7 }, (_, i) => (i + start) % 7).map((i) => (
         <button
           type="button"
-          className="pill !px-0"
+          aria-label={new Date(2026, 0, 4 + i).toLocaleDateString(locale, { weekday: 'long' })}
           key={i}
           aria-pressed={days.includes(i)}
           onClick={() => change(days.includes(i) ? days.filter((x) => x !== i) : [...days, i])}
         >
-          {new Date(2026, 0, 4 + i).toLocaleDateString(locale, { weekday: 'short' })}
+          {new Date(2026, 0, 4 + i).toLocaleDateString(locale, { weekday: 'narrow' })}
         </button>
       ))}
     </div>
@@ -104,32 +115,29 @@ export function RepeatExtras({
       </div>
       <label className="pref-row">
         {m('insist')}
-        <input
-          type="checkbox"
+        <ToggleSwitch
           checked={value.insist ?? insist}
-          onChange={(e) => onChange({ insist: e.target.checked })}
+          onChange={(checked) => onChange({ insist: checked })}
         />
       </label>
-      <label className="pref-row">
-        {m('zone')}
-        <select
-          value={value.zone ?? ''}
-          onChange={(e) => onChange({ zone: e.target.value || undefined })}
-        >
-          <option value="">—</option>
-          {['UTC', ...(Intl.supportedValuesOf?.('timeZone') ?? [])].map((zone) => (
-            <option key={zone}>{zone}</option>
-          ))}
-        </select>
-      </label>
+      <Choice
+        label={m('zone')}
+        value={value.zone ?? ''}
+        onChange={(next) => onChange({ zone: next || undefined })}
+        options={[
+          ['', '—'],
+          ...['UTC', ...(Intl.supportedValuesOf?.('timeZone') ?? [])].map(
+            (zone) => [zone, zone] as const
+          ),
+        ]}
+      />
       {repeating && (
         <>
           <label className="pref-row">
             {m('base')}
-            <input
-              type="checkbox"
+            <ToggleSwitch
               checked={value.fromDone ?? false}
-              onChange={(e) => onChange({ fromDone: e.target.checked })}
+              onChange={(checked) => onChange({ fromDone: checked })}
             />
           </label>
           <label className="pref-row">
@@ -244,22 +252,28 @@ export function TaskExtras({ task }: { task: Task }) {
         </button>
         <ShareText text={task.title + '\n' + task.description_md} />
       </div>
-      <details>
-        <summary>
-          {m('reminders')} · {m('rule')}
-        </summary>
+      <Disclosure
+        title={
+          <>
+            {m('reminders')} · {m('rule')}
+          </>
+        }
+      >
         <RepeatExtras
           value={o}
           onChange={change}
           weekly={task.recurrence === 'weekly'}
           repeating={!!task.recurrence}
         />
-      </details>
+      </Disclosure>
       <TaskFiles key={task.id} id={task.id} />
-      <details>
-        <summary>
-          {m('subtasks')} · {children.length}
-        </summary>
+      <Disclosure
+        title={
+          <>
+            {m('subtasks')} · {children.length}
+          </>
+        }
+      >
         {parent && (
           <button className="pill" onClick={() => useUiStore.getState().selectTask(parent.id)}>
             ↑ {parent.title}
@@ -267,8 +281,8 @@ export function TaskExtras({ task }: { task: Task }) {
         )}
         {children.map((child) => (
           <div className="pref-row" key={child.id}>
-            <input
-              type="checkbox"
+            <ToggleSwitch
+              label={child.title}
               checked={child.is_completed}
               onChange={() =>
                 useTaskStore
@@ -303,9 +317,8 @@ export function TaskExtras({ task }: { task: Task }) {
           <input placeholder={t.nav.newTask} value={title} onChange={(e) => name(e.target.value)} />
           <button disabled={!title.trim()}>+ {t.common.add}</button>
         </form>
-      </details>
-      <details>
-        <summary>{m('activity')}</summary>
+      </Disclosure>
+      <Disclosure title={<>{m('activity')}</>}>
         {(o.history ?? []).map((x, i) => (
           <p key={i}>
             {new Date(x.at).toLocaleString(locale)} ·{' '}
@@ -315,7 +328,7 @@ export function TaskExtras({ task }: { task: Task }) {
         <p>
           {new Date(task.created_at).toLocaleString(locale)} · {m('added')}
         </p>
-      </details>
+      </Disclosure>
     </div>
   )
 }

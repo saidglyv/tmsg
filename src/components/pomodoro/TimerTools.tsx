@@ -1,3 +1,4 @@
+import { Choice, Disclosure } from '@/components/ui/fields'
 import { useEffect, useState } from 'react'
 import { motion } from 'framer-motion'
 import { Expand, Timer } from 'lucide-react'
@@ -131,22 +132,21 @@ export function TimerTools({
         </button>
       )}
       {!compact && (
-        <details className="mt-1 timer-options">
-          <summary>{t.nav.settings}</summary>
+        <Disclosure className="mt-1 timer-options" title={<>{t.nav.settings}</>}>
           {!optionsOnly && <Switches items={[['floating', m('floating')]]} />}
           {sensor && <Switches items={[['flip', m('flip')]]} />}
           {user && <Switches items={[['shareTimer', m('live')]]} />}
-          <label className="pref-row">
-            {m('restAfter')}
-            <select value={p.restAfter} onChange={(e) => configure({ restAfter: +e.target.value })}>
-              {[0, 30, 60, 90, 120, 180, 240, 360, 480].map((n) => (
-                <option key={n} value={n}>
-                  {n ? n + ' ' + t.common.minutesShort : t.common.none}
-                </option>
-              ))}
-            </select>
-          </label>
-        </details>
+          <Choice
+            label={m('restAfter')}
+            value={p.restAfter}
+            onChange={(next) => configure({ restAfter: +next })}
+            options={[
+              ...[0, 30, 60, 90, 120, 180, 240, 360, 480].map(
+                (n) => [n, n ? n + ' ' + t.common.minutesShort : t.common.none] as const
+              ),
+            ]}
+          />
+        </Disclosure>
       )}
       {!compact && incoming && incoming.finish > now && (
         <p className="mt-2 text-xs">

@@ -17,7 +17,7 @@ export function PhoneDrawer() {
   const ref = useRef<HTMLDivElement>(null)
   const drag = useRef({ x: 0, y: 0, width: 0, distance: 0, commit: false })
   const down = (e: PointerEvent) => {
-    if (!e.isPrimary) return
+    if (!e.isPrimary || !e.currentTarget.contains(e.target as Node)) return
     drag.current = {
       x: e.clientX,
       y: e.clientY,

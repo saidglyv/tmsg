@@ -1,3 +1,4 @@
+import { Disclosure } from '@/components/ui/fields'
 import { useTodayISO } from '@/hooks/useTodayISO'
 import { useTranslation } from '@/i18n/useTranslation'
 import { useSettingsStore } from '@/stores/useSettingsStore'
@@ -20,7 +21,8 @@ export function PlannerHelp() {
         (!x.due_date || x.due_date <= today)
     )
     .sort(
-      (a, b) => (a.due_date ?? '9999').localeCompare(b.due_date ?? '9999') || b.priority - a.priority
+      (a, b) =>
+        (a.due_date ?? '9999').localeCompare(b.due_date ?? '9999') || b.priority - a.priority
     )
   return (
     <section className="prefs space-y-4">
@@ -61,10 +63,9 @@ export function PlannerHelp() {
         [m('reminders'), m('help')],
         [m('feeds'), m('feedHelp')],
       ].map(([label, body]) => (
-        <details className="card-stack" key={label}>
-          <summary>{label}</summary>
+        <Disclosure className="card-stack" key={label} title={<>{label}</>}>
           <p className="py-2 text-sm">{body}</p>
-        </details>
+        </Disclosure>
       ))}
     </section>
   )

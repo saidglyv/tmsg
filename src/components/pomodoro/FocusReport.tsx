@@ -1,3 +1,4 @@
+import { Disclosure } from '@/components/ui/fields'
 import { useIsMobileViewport } from '../ui/responsive-modal'
 import { DateField } from '@/components/ui/DateField'
 import { useMemo, useState } from 'react'
@@ -51,10 +52,14 @@ export function FocusReport() {
       <p className="text-xs text-muted-foreground">
         {m('total')} · {all?.total} {unit} · {all?.sessions.length} {t.pomodoro.focusSessionsUnit}
       </p>
-      <details open={phone}>
-        <summary>
-          {m('period')} · {t.nav.analytics}
-        </summary>
+      <Disclosure
+        defaultOpen={phone}
+        title={
+          <>
+            {m('period')} · {t.nav.analytics}
+          </>
+        }
+      >
         <div className="flex flex-wrap gap-1">
           {(['day', 'week', 'month', 'year'] as const).map((k) => {
             const period = focusRange(today, k)
@@ -199,10 +204,13 @@ export function FocusReport() {
                 </span>
               </div>
             ))}
-            <details>
-              <summary>
-                {t.pomodoro.logTitle} · {r.sessions.length}
-              </summary>
+            <Disclosure
+              title={
+                <>
+                  {t.pomodoro.logTitle} · {r.sessions.length}
+                </>
+              }
+            >
               {r.sessions.map((s) => (
                 <div key={s.id} className="border-b border-border py-2 text-xs">
                   <div>
@@ -211,7 +219,7 @@ export function FocusReport() {
                   {prefs.sessions[s.id]?.note}
                 </div>
               ))}
-            </details>
+            </Disclosure>
           </>
         )}
         <h3>
@@ -239,7 +247,7 @@ export function FocusReport() {
             )
           })}
         </div>
-      </details>
+      </Disclosure>
     </section>
   )
 }

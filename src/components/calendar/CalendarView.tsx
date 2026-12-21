@@ -1,3 +1,4 @@
+import { Choice, ToggleSwitch } from '@/components/ui/fields'
 import { PhonePage } from '../layout/PhonePage'
 import { DateGrid, WeekStrip } from '../ui/DateField'
 import {
@@ -348,8 +349,7 @@ export function CalendarView() {
         ))}
         {checks.map(({ x, sub }) => (
           <label key={x.id + sub.id} className="flex gap-1">
-            <input
-              type="checkbox"
+            <ToggleSwitch
               checked={sub.is_completed}
               onChange={() => useTaskStore.getState().toggleSubtask(x.id, sub.id)}
             />
@@ -598,32 +598,31 @@ export function CalendarView() {
                     {t.nav.habits}
                   </button>
                   {viewMode === 'timeline' && (
-                    <select
-                      aria-label={m('days')}
+                    <Choice
+                      compact
+                      label={m('days')}
                       value={range}
-                      onChange={(e) => setRange(+e.target.value)}
-                    >
-                      {[7, 14, 30, 60, 90].map((x) => (
-                        <option key={x} value={x}>
-                          {x} {t.common.daysShort}
-                        </option>
-                      ))}
-                    </select>
+                      onChange={(next) => setRange(+next)}
+                      options={[
+                        ...[7, 14, 30, 60, 90].map(
+                          (n) => [n, n + ' ' + t.common.daysShort] as const
+                        ),
+                      ]}
+                    />
                   )}
                   {projects.length > 0 && (
-                    <select
+                    <Choice
+                      compact
+                      label={t.tasks.project}
                       className="max-w-32"
                       value={filter}
-                      aria-label={t.tasks.project}
-                      onChange={(e) => filterBy(e.target.value)}
-                    >
-                      <option value="">{t.common.all}</option>
-                      {projects.map((pr) => (
-                        <option key={pr.id} value={pr.id}>
-                          {pr.name}
-                        </option>
-                      ))}
-                    </select>
+
+                      onChange={(next) => filterBy(next)}
+                      options={[
+                        ['', t.common.all],
+                        ...projects.map((p) => [p.id, p.name] as const),
+                      ]}
+                    />
                   )}
                   {secondary && (
                     <span className="text-xs text-muted-foreground">
@@ -710,26 +709,25 @@ export function CalendarView() {
                   </button>
                 </div>
 
-                <select
-                  className="max-w-28 rounded-lg border border-border bg-card p-2 text-xs"
-                  aria-label={t.calendar.title}
+                <Choice
+                  compact
+                  label={t.calendar.title}
+                  className="max-w-28"
+
                   value={viewMode}
-                  onChange={(e) => setViewMode(e.target.value as CalendarViewMode)}
-                >
-                  {Object.entries({
-                    day: t.calendar.day,
-                    three: '3 ' + m('days'),
-                    week: t.calendar.week,
-                    month: m('month'),
-                    year: m('year'),
-                    agenda: m('agenda'),
-                    timeline: m('timeline'),
-                  }).map(([id, label]) => (
-                    <option key={id} value={id}>
-                      {label}
-                    </option>
-                  ))}
-                </select>
+                  onChange={(next) => setViewMode(next as CalendarViewMode)}
+                  options={[
+                    ...Object.entries({
+                      day: t.calendar.day,
+                      three: '3 ' + m('days'),
+                      week: t.calendar.week,
+                      month: m('month'),
+                      year: m('year'),
+                      agenda: m('agenda'),
+                      timeline: m('timeline'),
+                    }),
+                  ]}
+                />
 
                 <Button
                   variant="outline"
@@ -773,32 +771,26 @@ export function CalendarView() {
                 {t.nav.habits}
               </button>
               {(viewMode === 'agenda' || viewMode === 'timeline') && (
-                <select
-                  aria-label={m('days')}
+                <Choice
+                  compact
+                  label={m('days')}
                   value={range}
-                  onChange={(e) => setRange(+e.target.value)}
-                >
-                  {[7, 14, 30, 60, 90].map((x) => (
-                    <option key={x} value={x}>
-                      {x} {t.common.daysShort}
-                    </option>
-                  ))}
-                </select>
+                  onChange={(next) => setRange(+next)}
+                  options={[
+                    ...[7, 14, 30, 60, 90].map((n) => [n, n + ' ' + t.common.daysShort] as const),
+                  ]}
+                />
               )}
               {projects.length > 0 && (
-                <select
+                <Choice
+                  compact
+                  label={t.tasks.project}
                   className="max-w-32"
                   value={filter}
-                  aria-label={t.tasks.project}
-                  onChange={(e) => filterBy(e.target.value)}
-                >
-                  <option value="">{t.common.all}</option>
-                  {projects.map((pr) => (
-                    <option key={pr.id} value={pr.id}>
-                      {pr.name}
-                    </option>
-                  ))}
-                </select>
+
+                  onChange={(next) => filterBy(next)}
+                  options={[['', t.common.all], ...projects.map((p) => [p.id, p.name] as const)]}
+                />
               )}
               {secondary && (
                 <span className="text-xs text-muted-foreground">
@@ -1367,45 +1359,44 @@ export function CalendarView() {
           }
           desktopClassName="sm:max-w-sm"
         >
-          <form onSubmit={handleCreateSlotTask} className="space-y-4">
-            <div className="space-y-1.5">
-              <label
-                htmlFor="slot-task-title"
-                className="text-xs font-medium text-muted-foreground"
-              >
-                {t.calendar.taskTitleLabel}
-              </label>
-              <Input
-                id="slot-task-title"
-                value={slotTitle}
-                onChange={(e) => setSlotTitle(e.target.value)}
-                placeholder={t.calendar.taskTitleExample}
-                autoFocus
-              />
-            </div>
+          <form onSubmit={handleCreateSlotTask} className="editor">
+            <div className="editor-body">
+              <div className="space-y-1.5">
+                <label
+                  htmlFor="slot-task-title"
+                  className="text-xs font-medium text-muted-foreground"
+                >
+                  {t.calendar.taskTitleLabel}
+                </label>
+                <Input
+                  id="slot-task-title"
+                  value={slotTitle}
+                  onChange={(e) => setSlotTitle(e.target.value)}
+                  placeholder={t.calendar.taskTitleExample}
+                  autoFocus
+                />
+              </div>
 
-            <div className="space-y-1.5">
-              <span className="text-xs font-medium text-muted-foreground">{t.tasks.duration}</span>
-              <div className="flex flex-wrap gap-1.5">
-                {[15, 30, 45, 60, 90, 120].map((min) => (
-                  <button
-                    key={min}
-                    type="button"
-                    onClick={() => setSlotDuration(min)}
-                    className={cn(
-                      'rounded-md border px-2.5 py-1 text-xs transition-colors',
-                      slotDuration === min
-                        ? 'border-primary bg-primary/15 font-medium text-primary'
-                        : 'border-border text-muted-foreground hover:bg-accent hover:text-foreground'
-                    )}
-                  >
-                    {formatDuration(min, language)}
-                  </button>
-                ))}
+              <div className="space-y-1.5">
+                <span className="text-xs font-medium text-muted-foreground">
+                  {t.tasks.duration}
+                </span>
+                <div className="grid grid-cols-3 gap-2">
+                  {[15, 30, 45, 60, 90, 120].map((min) => (
+                    <button
+                      key={min}
+                      type="button"
+                      onClick={() => setSlotDuration(min)}
+                      className="pill"
+                      aria-pressed={slotDuration === min}
+                    >
+                      {formatDuration(min, language)}
+                    </button>
+                  ))}
+                </div>
               </div>
             </div>
-
-            <DialogFooter>
+            <DialogFooter className="editor-footer">
               <Button type="button" variant="ghost" onClick={() => setSlotModal(null)}>
                 {t.common.cancel}
               </Button>

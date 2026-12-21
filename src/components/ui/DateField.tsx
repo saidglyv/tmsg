@@ -6,10 +6,11 @@ import {
   parseISODate,
   addDaysISO,
   formatDateISO,
+  formatDateByPattern,
 } from '@/lib/date-utils'
 import { useSettingsStore } from '@/stores/useSettingsStore'
 import { useTranslation } from '@/i18n/useTranslation'
-import { useIsMobileViewport, ResponsiveModal } from './responsive-modal'
+import { ResponsiveModal } from './responsive-modal'
 import { weekGesture } from '@/lib/swipe'
 import { ClockDial } from '../tasks/ClockDial'
 
@@ -124,15 +125,13 @@ export function DateField({
   triggerText?: string
   onChange?: (event: { target: { value: string } }) => void
 }) {
-  const phone = useIsMobileViewport()
-  const { t, m, locale } = useTranslation()
+  const { t, m } = useTranslation()
   const [open, show] = useState(false)
   const [local, set] = useState(String(props.defaultValue ?? ''))
   const clock = useRef<() => string>(null)
   const [draft, change] = useState('')
   const value = String(props.value ?? local)
 
-  if (!phone) return <input {...props} />
   const time = props.type === 'time'
   const label = props['aria-label'] ?? (time ? m('clockTime') : t.tasks.dueDate)
   const commit = (next: string) => {
@@ -147,7 +146,8 @@ export function DateField({
         type="button"
         disabled={props.disabled}
         className="pill date-trigger"
-        aria-label={triggerText ?? label}
+        aria-label={(triggerText ?? label) + (value ? ' · ' + value : '')}
+        aria-haspopup="dialog"
         onClick={() => {
           const today = getTodayISO()
           const lower = typeof props.min === 'string' && today < props.min ? props.min : today
@@ -158,9 +158,8 @@ export function DateField({
       >
         {time ? <Clock3 size={17} /> : <CalendarDays size={17} />}
         {triggerText}
-        <span>
-          {value ? (time ? value : parseISODate(value)?.toLocaleDateString(locale)) : t.common.none}
-        </span>
+        <span>{value ? (time ? value : formatDateByPattern(value)) : t.common.none}</span>
+        {triggerText && <ChevronRight size={16} />}
       </button>
       <ResponsiveModal centered={time} open={open} onOpenChange={show} title={label}>
         {open &&

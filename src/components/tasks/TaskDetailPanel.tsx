@@ -1,3 +1,4 @@
+import { Choice, ToggleSwitch } from '@/components/ui/fields'
 import { useIsMobileViewport } from '../ui/responsive-modal'
 import { triggerHaptic } from '@/lib/haptics'
 import { TaskFiles } from './TaskFiles'
@@ -18,17 +19,13 @@ import remarkGfm from 'remark-gfm'
 import {
   Calendar,
   Check,
-  CircleDot,
-  Clock,
   Eye,
   Flag,
-  FolderOpen,
   Hash,
   ListChecks,
   Pencil,
   Play,
   Plus,
-  Repeat,
   Timer,
   Trash2,
   X,
@@ -263,31 +260,14 @@ export function TaskDetailPanel({ task, onClose, className }: TaskDetailPanelPro
             {projects.find((p) => p.id === task.project_id)?.name ?? t.nav.inbox}{' '}
             <ChevronDown size={14} />
           </button>
-          <Select
-            value={String(task.priority)}
-            onValueChange={(val) => updateTask(task.id, { priority: Number(val) as Priority })}
-          >
-            <SelectTrigger
-              aria-label={getPriorityLabel(task.priority, t)}
-              className="h-7 w-auto gap-1.5 border-transparent bg-secondary/70 px-2 text-xs hover:bg-secondary"
-            >
-              <Flag
-                size={20}
-                aria-label={getPriorityLabel(task.priority, t)}
-                className={prio.colorClass}
-              />
-            </SelectTrigger>
-            <SelectContent>
-              {([3, 2, 1, 0] as const).map((p) => (
-                <SelectItem key={p} value={String(p)}>
-                  <span className="flex items-center gap-2">
-                    <Flag className={cn('h-3.5 w-3.5', PRIORITY_META[p].colorClass)} />
-                    <span>{getPriorityLabel(p, t)}</span>
-                  </span>
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+          <Choice
+            compact
+            label={t.tasks.changePriority}
+            value={task.priority}
+            className={prio.colorClass}
+            options={([3, 2, 1, 0] as const).map((p) => [p, getPriorityLabel(p, t)])}
+            onChange={(next) => updateTask(task.id, { priority: +next as Priority })}
+          />
           <button aria-label={t.nav.more} onClick={() => toggle('menu')}>
             <EllipsisVertical />
           </button>
@@ -430,63 +410,31 @@ export function TaskDetailPanel({ task, onClose, className }: TaskDetailPanelPro
         {(!phone || tab === 'details') && (
           <>
             {' '}
-            <div className="space-y-3 rounded-xl border border-border/80 bg-background/50 p-3">
+            <div className="setting-group task-fields">
               {!note && (
-                <div className="flex items-center justify-between gap-3">
-                  <span className="flex items-center gap-2 text-xs text-muted-foreground">
-                    <CircleDot className="h-3.5 w-3.5" />
-                    {t.tasks.status}
-                  </span>
-                  <div className="w-44">
-                    <Select
-                      value={task.status}
-                      onValueChange={(val) => setTaskStatus(task.id, val as TaskStatus)}
-                    >
-                      <SelectTrigger className="h-7 text-xs">
-                        <SelectValue />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="todo">{t.tasks.statusTodo}</SelectItem>
-                        <SelectItem value="in_progress">{t.tasks.statusInProgress}</SelectItem>
-                        <SelectItem value="done">{t.tasks.statusDone}</SelectItem>
-                      </SelectContent>
-                    </Select>
-                  </div>
-                </div>
+                <Choice
+                  label={t.tasks.status}
+                  value={task.status}
+                  onChange={(val) => setTaskStatus(task.id, val as TaskStatus)}
+                  options={[
+                    ['todo', t.tasks.statusTodo],
+                    ['in_progress', t.tasks.statusInProgress],
+                    ['done', t.tasks.statusDone],
+                  ]}
+                />
               )}
 
-              <div className="flex items-center justify-between gap-3 border-t border-border/60 pt-2.5">
-                <span className="flex items-center gap-2 text-xs text-muted-foreground">
-                  <FolderOpen className="h-3.5 w-3.5" />
-                  {t.tasks.project}
-                </span>
-                <div className="w-44">
-                  <Select
-                    value={task.project_id ?? '__inbox__'}
-                    onValueChange={(val) =>
-                      updateTask(task.id, { project_id: val === '__inbox__' ? null : val })
-                    }
-                  >
-                    <SelectTrigger className="h-7 text-xs">
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="__inbox__">{t.nav.inbox}</SelectItem>
-                      {sortedProjects.map((proj) => (
-                        <SelectItem key={proj.id} value={proj.id}>
-                          <span className="flex items-center gap-2">
-                            <span
-                              className="h-2 w-2 rounded-full"
-                              style={{ backgroundColor: proj.color }}
-                            />
-                            {proj.name}
-                          </span>
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </div>
-              </div>
+              <Choice
+                label={t.tasks.project}
+                value={task.project_id ?? '__inbox__'}
+                onChange={(val) =>
+                  updateTask(task.id, { project_id: val === '__inbox__' ? null : val })
+                }
+                options={[
+                  ['__inbox__', t.nav.inbox],
+                  ...sortedProjects.map((p) => [p.id, p.name] as const),
+                ]}
+              />
 
               {(task.focused_minutes > 0 || task.pomodoro_sessions > 0) && (
                 <div className="flex items-center justify-between gap-3 border-t border-border/60 pt-2.5">
@@ -555,7 +503,6 @@ export function TaskDetailPanel({ task, onClose, className }: TaskDetailPanelPro
                     className="h-8 w-full rounded-md border border-input bg-card px-2.5 text-xs text-foreground focus:outline-none focus:ring-2 focus:ring-ring/50"
                   />
                   <div className="relative flex items-center">
-                    <Clock className="max-md:hidden pointer-events-none absolute left-2.5 h-3.5 w-3.5 text-muted-foreground" />
                     <DateField
                       type="time"
                       value={task.due_time ?? ''}
@@ -629,33 +576,16 @@ export function TaskDetailPanel({ task, onClose, className }: TaskDetailPanelPro
                 </div>
               </div>
 
-              <div className="flex items-center justify-between gap-3 border-t border-border/60 pt-2.5">
-                <span className="flex items-center gap-2 text-xs text-muted-foreground">
-                  <Repeat className="h-3.5 w-3.5" />
-                  {t.tasks.recurrence}
-                </span>
-                <div className="w-44">
-                  <Select
-                    value={task.recurrence ?? 'none'}
-                    onValueChange={(val) =>
-                      updateTask(task.id, {
-                        recurrence: val === 'none' ? null : (val as Recurrence),
-                      })
-                    }
-                  >
-                    <SelectTrigger className="h-7 text-xs">
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {recurrenceOptions.map((opt) => (
-                        <SelectItem key={opt.value} value={opt.value}>
-                          {opt.label}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </div>
-              </div>
+              <Choice
+                label={t.tasks.recurrence}
+                value={task.recurrence ?? 'none'}
+                onChange={(val) =>
+                  updateTask(task.id, {
+                    recurrence: val === 'none' ? null : (val as Recurrence),
+                  })
+                }
+                options={recurrenceOptions.map((opt) => [opt.value, opt.label])}
+              />
             </div>
           </>
         )}
@@ -717,6 +647,14 @@ export function TaskDetailPanel({ task, onClose, className }: TaskDetailPanelPro
                   <ReactMarkdown
                     remarkPlugins={[remarkGfm]}
                     components={{
+                      input: ({ checked }) => (
+                        <ToggleSwitch
+                          label={t.tasks.status}
+                          checked={!!checked}
+                          disabled
+                          onChange={() => {}}
+                        />
+                      ),
                       a: ({ href, children }) => (
                         <a
                           href={href}
@@ -884,7 +822,7 @@ export function TaskDetailPanel({ task, onClose, className }: TaskDetailPanelPro
                       key={tag}
                       type="button"
                       onClick={() => addTagToTask(task.id, tag)}
-                      className="rounded border border-border/70 px-1.5 py-0.5 text-[11px] text-muted-foreground transition-colors hover:border-primary/40 hover:text-foreground"
+                      className="pill"
                     >
                       +#{tag}
                     </button>

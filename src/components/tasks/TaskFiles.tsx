@@ -1,3 +1,4 @@
+import { Disclosure } from '@/components/ui/fields'
 import { useConfirmation } from '@/lib/confirmation'
 import { useEffect, useState } from 'react'
 import { Paperclip, Trash2, Download } from 'lucide-react'
@@ -68,10 +69,13 @@ export function TaskFiles({ id }: { id: string }) {
     }
   }
   return (
-    <details>
-      <summary>
-        {m('attachment')} · {files.length}
-      </summary>
+    <Disclosure
+      title={
+        <>
+          {m('attachment')} · {files.length}
+        </>
+      }
+    >
       <label className="pill cursor-pointer">
         <Paperclip size={16} />
         {t.common.add}
@@ -106,6 +110,6 @@ export function TaskFiles({ id }: { id: string }) {
           </button>
         </div>
       ))}
-    </details>
+    </Disclosure>
   )
 }

@@ -4,6 +4,7 @@ import { useUiStore } from '@/stores/useUiStore'
 import { useTaskStore } from '@/stores/useTaskStore'
 import { Fragment, useEffect, useRef, useMemo, useState } from 'react'
 import {
+  Hash,
   UserCheck,
   FolderClosed,
   Pin,
@@ -104,6 +105,7 @@ export function Sidebar({ className, onNavigate }: SidebarProps) {
   const openSettings = useSettingsStore((s) => s.openSettings)
 
   const [collapsed, fold] = useState<string[]>([])
+  const [adding, showAdd] = useState(false)
   const [entry, setEntry] = useState<EntryKind | null>(null)
   const [dialogOpen, setDialogOpen] = useState(false)
   const [editingProject, setEditingProject] = useState<Project | null>(null)
@@ -556,30 +558,42 @@ export function Sidebar({ className, onNavigate }: SidebarProps) {
             <span className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
               {t.nav.projects}
             </span>
-            <DropdownMenu>
-              <DropdownMenuTrigger asChild>
-                <button
-                  type="button"
-                  aria-label={t.common.create}
-                  className="grid size-10 place-items-center rounded-xl text-muted-foreground hover:bg-sidebar-accent"
-                >
-                  <Plus size={18} />
-                </button>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="end">
-                <DropdownMenuItem onSelect={openCreateProject}>
-                  <FolderClosed size={16} />
-                  {t.nav.newProject}
-                </DropdownMenuItem>
-                <DropdownMenuItem onSelect={() => setEntry('filter')}>
-                  <ListFilter size={16} />
-                  {m('filters')}
-                </DropdownMenuItem>
-                <DropdownMenuItem onSelect={() => setEntry('tag')}>
-                  # {m('addTag')}
-                </DropdownMenuItem>
-              </DropdownMenuContent>
-            </DropdownMenu>
+            {onNavigate ? (
+              <button
+                type="button"
+                aria-label={t.common.create}
+                aria-haspopup="dialog"
+                className="grid size-11 place-items-center rounded-full text-muted-foreground"
+                onClick={() => showAdd(true)}
+              >
+                <Plus size={18} />
+              </button>
+            ) : (
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <button
+                    type="button"
+                    aria-label={t.common.create}
+                    className="grid size-10 place-items-center rounded-xl text-muted-foreground hover:bg-sidebar-accent"
+                  >
+                    <Plus size={18} />
+                  </button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end">
+                  <DropdownMenuItem onSelect={openCreateProject}>
+                    <FolderClosed size={16} />
+                    {t.nav.newProject}
+                  </DropdownMenuItem>
+                  <DropdownMenuItem onSelect={() => setEntry('filter')}>
+                    <ListFilter size={16} />
+                    {m('filters')}
+                  </DropdownMenuItem>
+                  <DropdownMenuItem onSelect={() => setEntry('tag')}>
+                    # {m('addTag')}
+                  </DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
+            )}
           </div>
 
           <div className="space-y-0.5">
@@ -740,7 +754,7 @@ export function Sidebar({ className, onNavigate }: SidebarProps) {
         <SyncStatusIndicator onOpenAuth={onNavigate} />
       ) : (
         <footer className="flex items-center justify-between px-4">
-          <button onClick={openCreateProject}>
+          <button aria-haspopup="dialog" onClick={() => showAdd(true)}>
             <Plus /> {t.common.add}
           </button>
           <button
@@ -778,13 +792,38 @@ export function Sidebar({ className, onNavigate }: SidebarProps) {
         )}
       </div>
 
+      <ResponsiveModal open={adding} onOpenChange={showAdd} title={t.common.add}>
+        <div className="add-menu">
+          {(
+            [
+              [FolderClosed, t.nav.newProject, openCreateProject],
+              [ListFilter, m('filters'), () => setEntry('filter')],
+              [Hash, m('addTag'), () => setEntry('tag')],
+            ] as const
+          ).map(([Icon, label, select]) => (
+            <button
+              key={label}
+              type="button"
+              onClick={() => {
+                showAdd(false)
+                onNavigate?.()
+                select()
+              }}
+            >
+              <span>
+                <Icon size={20} />
+              </span>
+              {label}
+            </button>
+          ))}
+        </div>
+      </ResponsiveModal>
       <ResponsiveModal
         open={!!entry}
         onOpenChange={(open) => {
           if (!open) setEntry(null)
         }}
         title={entry === 'tag' ? m('addTag') : m('filters')}
-        description={t.nav.projects}
       >
         {entry && (
           <ListEntry

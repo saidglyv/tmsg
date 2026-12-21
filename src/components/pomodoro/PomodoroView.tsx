@@ -1,3 +1,4 @@
+import { Disclosure } from '@/components/ui/fields'
 import { DurationPicker } from './DurationPicker'
 import { PhonePage } from '../layout/PhonePage'
 import { ResponsiveModal, useIsMobileViewport } from '../ui/responsive-modal'
@@ -459,10 +460,14 @@ export function PomodoroView() {
                     {session.date === todayISO ? t.common.today : formatDateByPattern(session.date)}{' '}
                     · {formatSessionTime(session.completed_at)}
                   </p>
-                  <details className="prefs">
-                    <summary>
-                      {m('rating')} · {prefs.sessions[session.id]?.rating || '—'}/5
-                    </summary>
+                  <Disclosure
+                    className="prefs"
+                    title={
+                      <>
+                        {m('rating')} · {prefs.sessions[session.id]?.rating || '—'}/5
+                      </>
+                    }
+                  >
                     <input
                       type="range"
                       min={0}
@@ -498,7 +503,7 @@ export function PomodoroView() {
                         })
                       }
                     />
-                  </details>
+                  </Disclosure>
                 </div>
 
                 <div className="flex items-center gap-1.5">

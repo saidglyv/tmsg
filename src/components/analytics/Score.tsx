@@ -1,3 +1,4 @@
+import { Disclosure } from '@/components/ui/fields'
 import { Medal, Flame, CheckCheck, Timer } from 'lucide-react'
 import { useTranslation } from '@/i18n/useTranslation'
 import { report } from '@/lib/organizer'
@@ -34,27 +35,33 @@ export function Score({
           {t.nav.completed} · {tasks.filter((task) => task.is_completed).length}
         </span>
       </div>
-      <details className="mt-3 text-xs">
-        <summary className="flex cursor-pointer items-center gap-2">
-          {[CheckCheck, Medal, Timer, Flame].map((Icon, i) => (
-            <Icon
-              key={i}
-              size={22}
-              aria-label={criteria[i]}
-              className={badges[i] ? 'text-amber-500' : 'text-muted-foreground/40'}
-            />
-          ))}
-          <span className="ml-auto">
-            {m('badges')} · {badges.filter(Boolean).length}/4
-          </span>
-        </summary>
+      <Disclosure
+        className="mt-3 text-xs"
+        title={
+          <>
+            {[CheckCheck, Medal, Timer, Flame].map((Icon, i) => (
+              <Icon
+                key={i}
+                size={22}
+                aria-label={criteria[i]}
+                className={badges[i] ? 'text-amber-500' : 'text-muted-foreground/40'}
+              />
+            ))}
+            <span className="ml-auto">
+              {m('badges')} · {badges.filter(Boolean).length}/4
+            </span>
+          </>
+        }
+      >
         {criteria.map((label, i) => (
           <p key={label} className="mt-2">
             {badges[i] ? '✓' : '○'} {label}
           </p>
         ))}
-      </details>
-      {!badges.some(Boolean) && <p className="mt-2 text-xs text-muted-foreground">{m('firstBadge')}</p>}
+      </Disclosure>
+      {!badges.some(Boolean) && (
+        <p className="mt-2 text-xs text-muted-foreground">{m('firstBadge')}</p>
+      )}
       <div className="mt-4 grid grid-cols-7 gap-2">
         {week.map((d) => (
           <div key={d.date} className="text-center text-xs">
@@ -64,7 +71,8 @@ export function Score({
                   key={key}
                   className={'w-2 rounded-t-md ' + (i ? 'bg-teal-500' : 'bg-primary')}
                   style={{
-                    height: Math.max(0, (100 * d[key]) / Math.max(1, ...week.map((x) => x[key]))) + '%',
+                    height:
+                      Math.max(0, (100 * d[key]) / Math.max(1, ...week.map((x) => x[key]))) + '%',
                   }}
                 />
               ))}

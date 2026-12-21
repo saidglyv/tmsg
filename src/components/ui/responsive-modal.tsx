@@ -1,3 +1,5 @@
+import { X } from 'lucide-react'
+import { useTranslation } from '@/i18n/useTranslation'
 import { useEffect, useState, type ReactNode } from 'react'
 import {
   Dialog,
@@ -49,6 +51,7 @@ export function ResponsiveModal({
   centered,
 }: ResponsiveModalProps) {
   const isMobile = useIsMobileViewport()
+  const { t } = useTranslation()
 
   if (isMobile && centered) {
     return (
@@ -78,7 +81,12 @@ export function ResponsiveModal({
           onSwipeClose={() => onOpenChange(false)}
           className="phone-modal max-h-[88dvh] overflow-y-auto px-4 pb-6 pt-1"
         >
-          <div className={mobileHeader ? 'sr-only' : 'mb-3 space-y-1'}>
+          <div className={mobileHeader ? 'sr-only' : 'modal-heading'}>
+            {!mobileHeader && (
+              <button type="button" aria-label={t.common.close} onClick={() => onOpenChange(false)}>
+                <X size={20} />
+              </button>
+            )}
             <SheetTitle className="text-base font-semibold text-foreground">{title}</SheetTitle>
             {description && (
               <SheetDescription className="text-xs text-muted-foreground">

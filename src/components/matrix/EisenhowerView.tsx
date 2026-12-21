@@ -1,6 +1,7 @@
+import { Choice, ToggleSwitch } from '@/components/ui/fields'
 import { useBackLayer } from '@/lib/layers'
 import { PhonePage } from '../layout/PhonePage'
-import { EllipsisVertical } from 'lucide-react'
+import { ArrowLeft, EllipsisVertical } from 'lucide-react'
 import { Dictate, ShareText } from '@/components/ui/DeviceActions'
 import { Dialog, DialogContent, DialogTitle, DialogDescription } from '@/components/ui/dialog'
 import { useUiStore } from '@/stores/useUiStore'
@@ -41,7 +42,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select'
-import { useIsMobileViewport } from '@/components/ui/responsive-modal'
+import { ResponsiveModal, useIsMobileViewport } from '@/components/ui/responsive-modal'
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from '@/components/ui/sheet'
 import { TaskDetailPanel } from '@/components/tasks/TaskDetailPanel'
 import { useMobile, configure } from '@/stores/mobile'
@@ -271,7 +272,9 @@ function QuadrantBox({
     >
       <div className="mb-2.5 flex items-start justify-between gap-2">
         <div>
-          <div className="flex items-center gap-2">
+          <div
+            className={expanded ? 'hidden md:flex items-center gap-2' : 'flex items-center gap-2'}
+          >
             <span
               className="rounded px-1.5 py-0.5 text-[10px] font-bold text-white"
               style={{ backgroundColor: accentColor }}
@@ -341,21 +344,17 @@ function QuadrantBox({
           </div>
           <div className="pref-row">
             {[sort, group].map((v, i) => (
-              <label className="min-w-0 flex-1" key={i}>
+              <div className="min-w-0 flex-1" key={i}>
                 {m(i ? 'group' : 'sort')}
-                <select
+                <Choice
+                  compact
+                  label={m(i ? 'group' : 'sort')}
                   className="block w-full"
                   value={v}
-                  onChange={(e) => (i ? groupBy : setSort)(e.target.value)}
-                >
-                  <option value={i ? 'none' : 'order'}>{t.common.none}</option>
-                  {Object.entries(fields).map(([key, label]) => (
-                    <option key={key} value={key}>
-                      {label}
-                    </option>
-                  ))}
-                </select>
-              </label>
+                  onChange={(next) => (i ? groupBy : setSort)(next)}
+                  options={[[i ? 'none' : 'order', t.common.none], ...Object.entries(fields)]}
+                />
+              </div>
             ))}
             <button
               className="pill"
@@ -403,9 +402,8 @@ function QuadrantBox({
                 )}
               <div className="flex items-center gap-2">
                 {expanded && selecting && (
-                  <input
-                    type="checkbox"
-                    aria-label={task.title}
+                  <ToggleSwitch
+                    label={task.title}
                     checked={ids.includes(task.id)}
                     onChange={() => toggle(task.id)}
                   />
@@ -457,8 +455,7 @@ export function EisenhowerView() {
   const setSidebarOpen = useUiStore((s) => s.setSidebarOpen)
 
   const [expanded, expand] = useState<Quadrant | null>(null)
-  useBackLayer(isMobile && more,()=>setMore(false))
-  useBackLayer(isMobile && !!expanded,()=>expand(null))
+  useBackLayer(isMobile && !!expanded, () => expand(null))
   const [includeCompleted, include] = useState(false)
   const [sort, sortBy] = useState('order')
   const [projectFilter, setProjectFilter] = useState<string>('__all__')
@@ -467,7 +464,7 @@ export function EisenhowerView() {
 
   const sensors = useSensors(
     useSensor(PointerSensor, {
-      activationConstraint: isMobile ? {delay:280,tolerance:8} : {distance:6},
+      activationConstraint: isMobile ? { delay: 280, tolerance: 8 } : { distance: 6 },
     })
   )
 
@@ -514,6 +511,7 @@ export function EisenhowerView() {
     { quadrant: 'q3', badge: 'III', dotColor: '#3b82f6' },
     { quadrant: 'q4', badge: 'IV', dotColor: isMobile ? '#00c7a0' : '#64748b' },
   ] as const
+  const current = quadrantsMeta.find((q) => q.quadrant === expanded)
   const options = quadrantsMeta.map((q) => ({
     ...q,
     label: q.badge + ' • ' + t.matrix[`${q.quadrant}Title`],
@@ -599,8 +597,17 @@ export function EisenhowerView() {
           </DialogContent>
         </Dialog>
         {isMobile ? (
-          <header className="phone-head">
-            <h1>{m('matrixName')}</h1>
+          <header className="phone-head matrix-head">
+            {current && (
+              <button aria-label={t.common.back} onClick={() => expand(null)}>
+                <ArrowLeft />
+              </button>
+            )}
+            <h1 key={expanded ?? 'matrix'}>
+              {current
+                ? current.badge + ' · ' + t.matrix[`${current.quadrant}Title`]
+                : m('matrixName')}
+            </h1>
             <button aria-label={t.nav.more} onClick={() => setMore(!more)}>
               <EllipsisVertical />
             </button>
@@ -644,6 +651,10 @@ export function EisenhowerView() {
                 </SelectContent>
               </Select>
             </div>
+
+            <button className="pill" onClick={() => setMore(true)}>
+              {m('filters')} · {m('sort')}
+            </button>
           </header>
         )}
         {isMobile && !expanded && (
@@ -655,82 +666,72 @@ export function EisenhowerView() {
             <Plus />
           </button>
         )}
-        {(!isMobile || more) && (
-          <details className="prefs px-4 overflow-auto" open={isMobile}>
-            <summary>
-              {m('filters')} · {m('sort')}
-            </summary>
-            {isMobile && (
-              <div className="w-44">
-                <Select value={projectFilter} onValueChange={setProjectFilter}>
-                  <SelectTrigger className="h-8 text-xs">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="__all__">{t.matrix.allProjects}</SelectItem>
-                    <SelectItem value="__inbox__">{t.nav.inbox}</SelectItem>
-                    {projects.map((p) => (
-                      <SelectItem key={p.id} value={p.id}>
-                        {p.name}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
-            )}
-            <button
-              className="pill"
-              onClick={() => (isMobile ? showGuide(true) : configure({ matrixIntro: true }))}
-            >
-              {m('guide')}
-            </button>
-            <div className="pref-row">
-              <label>
-                {t.nav.completed}{' '}
-                <input
-                  type="checkbox"
-                  checked={includeCompleted}
-                  onChange={(e) => include(e.target.checked)}
-                />
-              </label>
-              <select aria-label={m('sort')} value={sort} onChange={(e) => sortBy(e.target.value)}>
-                <option value="order">{t.common.none}</option>
-                <option value="due">{t.tasks.dueDate}</option>
-                <option value="priority">{t.tasks.changePriority}</option>
-                <option value="name">{m('label')}</option>
-              </select>
-            </div>
-            <div className="pref-row">
-              <label>
-                {m('urgent')} ({t.common.daysShort}){' '}
-                <input
-                  type="number"
-                  className="w-16"
-                  min={0}
-                  max={30}
-                  value={prefs.urgency}
-                  onChange={(e) => configure({ urgency: +e.target.value })}
-                />
-              </label>
-              <label>
-                {t.tasks.changePriority}{' '}
-                <select
-                  value={prefs.importance}
-                  onChange={(e) => configure({ importance: +e.target.value })}
-                >
-                  {[3, 2, 1].map((n) => (
-                    <option key={n} value={n}>
-                      P{4 - n}
-                    </option>
-                  ))}
-                </select>
-              </label>
-            </div>
-          </details>
-        )}
-
+        <ResponsiveModal
+          open={more}
+          onOpenChange={setMore}
+          title={m('filters') + ' · ' + m('sort')}
+        >
+          <div className="prefs setting-group">
+            <Choice
+              label={t.tasks.project}
+              value={projectFilter}
+              onChange={setProjectFilter}
+              options={[
+                ['__all__', t.matrix.allProjects],
+                ['__inbox__', t.nav.inbox],
+                ...projects.map((p) => [p.id, p.name] as const),
+              ]}
+            />
+            <label className="pref-row">
+              {t.nav.completed}
+              <ToggleSwitch checked={includeCompleted} onChange={include} />
+            </label>
+            <Choice
+              label={m('sort')}
+              value={sort}
+              onChange={sortBy}
+              options={[
+                ['order', t.common.none],
+                ['due', t.tasks.dueDate],
+                ['priority', t.tasks.changePriority],
+                ['name', m('label')],
+              ]}
+            />
+            <label className="pref-row">
+              {m('urgent')} ({t.common.daysShort})
+              <input
+                type="number"
+                className="w-16"
+                min={0}
+                max={30}
+                value={prefs.urgency}
+                onChange={(e) => configure({ urgency: +e.target.value })}
+              />
+            </label>
+            <Choice
+              label={t.tasks.changePriority}
+              value={prefs.importance}
+              onChange={(next) => configure({ importance: +next })}
+              options={[
+                [3, 'P1'],
+                [2, 'P2'],
+                [1, 'P3'],
+              ]}
+            />
+          </div>
+          <button
+            className="pill mt-3"
+            onClick={() => {
+              setMore(false)
+              if (isMobile) showGuide(true)
+              else configure({ matrixIntro: true })
+            }}
+          >
+            {m('guide')}
+          </button>
+        </ResponsiveModal>
         <div className="matrix-body flex-1 overflow-y-auto p-4 sm:p-5">
-          {expanded && (
+          {!isMobile && expanded && (
             <div className="mb-2 flex justify-between">
               <button className="pill" onClick={() => expand(null)}>
                 ← {t.matrix.title}

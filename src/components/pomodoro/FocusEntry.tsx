@@ -1,3 +1,4 @@
+import { Disclosure } from '@/components/ui/fields'
 import { DateField } from '@/components/ui/DateField'
 import { useState } from 'react'
 import { Timer, Coffee, BookOpen, Trash2 } from 'lucide-react'
@@ -20,10 +21,14 @@ export function TimerPresets() {
   const [icon, choose] = useState<Mobile['timers'][number]['icon']>('timer')
   const [title, edit] = useState('')
   return (
-    <details className="prefs">
-      <summary>
-        {t.nav.pomodoro} · {m('template')} ({timers.length})
-      </summary>
+    <Disclosure
+      className="prefs"
+      title={
+        <>
+          {t.nav.pomodoro} · {m('template')} ({timers.length})
+        </>
+      }
+    >
       {timers.map((row) => {
         const Icon = icons[row.icon]
         return (
@@ -90,7 +95,7 @@ export function TimerPresets() {
           {t.common.save}
         </button>
       </form>
-    </details>
+    </Disclosure>
   )
 }
 
@@ -110,8 +115,12 @@ export function FocusEntry({ expanded }: { expanded?: boolean }) {
     minutes > 0 &&
     minutes <= 1440
   return (
-    <details open={expanded} className="prefs" onToggle={() => tick(Date.now())}>
-      <summary>+ {t.pomodoro.logTitle}</summary>
+    <Disclosure
+      defaultOpen={expanded}
+      className="prefs"
+      onToggle={() => tick(Date.now())}
+      title={<>+ {t.pomodoro.logTitle}</>}
+    >
       <form
         onSubmit={(e) => {
           e.preventDefault()
@@ -170,6 +179,6 @@ export function FocusEntry({ expanded }: { expanded?: boolean }) {
           {t.common.save}
         </button>
       </form>
-    </details>
+    </Disclosure>
   )
 }

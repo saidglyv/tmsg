@@ -1,3 +1,4 @@
+import { Disclosure } from '@/components/ui/fields'
 import { useMemo, useState } from 'react'
 import { Check, Copy, ExternalLink, RefreshCw } from 'lucide-react'
 import { AppLogo } from '@/components/ui/AppLogo'
@@ -66,13 +67,12 @@ export function AboutSettings() {
 
   return (
     <div className="space-y-5">
-      <details className="prefs card-stack">
-        <summary>{m('assist')}</summary>
+      <Disclosure className="prefs card-stack" title={<>{m('assist')}</>}>
         <p className="mb-2">{m('tip')}</p>
         <p className="mb-2">{t.tasks.quickAddPlaceholder}</p>
         <p className="mb-2">{m('hidden')}</p>
         <p>{m('help')}</p>
-      </details>
+      </Disclosure>
       <div className="rounded-2xl border border-border bg-card/60 p-5">
         <div className="flex items-center gap-3">
           <AppLogo size="md" />
@@ -134,7 +134,9 @@ export function AboutSettings() {
             ) : (
               <Copy className="h-3.5 w-3.5" />
             )}
-            {copiedDiag ? t.settings.aboutTab.diagnosticsCopied : t.settings.aboutTab.copyDiagnosticsBtn}
+            {copiedDiag
+              ? t.settings.aboutTab.diagnosticsCopied
+              : t.settings.aboutTab.copyDiagnosticsBtn}
           </Button>
         </div>
 

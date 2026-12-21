@@ -78,7 +78,6 @@
     border-bottom: 0.5px solid var(--line);
   }
   .prefs button:not([role='switch']),
-  .pref-row select,
   .prefs .pill,
   .phone-settings button:not([role='switch']) {
     min-height: 44px;
@@ -88,11 +87,11 @@
   .pref-row button {
     flex-shrink: 0;
   }
-  .pref-row :is(select, input) {
+  .pref-row :is(input) {
     flex-shrink: 1;
   }
-  .prefs select,
-  .prefs input:not([type='checkbox'], [type='radio'], [type='range']) {
+
+  .prefs input:not([type='range'], [type='file'], [type='hidden']) {
     border: 0;
     background: var(--muted);
     border-radius: var(--control-radius);
@@ -468,10 +467,7 @@
   .habit-history > div:first-child > :last-child {
     grid-area: 1/2/3;
   }
-  .habit-card summary,
-  .phone-modal summary {
-    line-height: 44px;
-  }
+
   .habit-days {
     display: flex;
     gap: 4px;
@@ -588,41 +584,6 @@
     height: 72px;
     flex-shrink: 0;
     touch-action: pan-y;
-  }
-  .phone-week button,
-  .phone-date .grid button {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: 4px;
-  }
-  .phone-week small,
-  .phone-date small {
-    font-size: 12px;
-    color: var(--muted-foreground);
-    line-height: 22px;
-  }
-  .phone-week span,
-  .phone-date button span {
-    display: grid;
-    place-items: center;
-    height: 32px;
-    width: 32px;
-    border-radius: var(--pill-radius);
-  }
-  :is(.phone-week, .phone-date) [aria-pressed='true'] span {
-    background: var(--primary);
-    color: var(--primary-foreground);
-  }
-  .phone-date button {
-    min-height: 44px;
-    justify-content: center;
-  }
-  .phone-date button:disabled {
-    opacity: 0.3;
-  }
-  .phone-date .flex button {
-    min-width: 44px;
   }
   .day-off,
   .habit-empty {
@@ -891,30 +852,7 @@
   .focus-actions {
     animation: tmsg-fade-in 200ms var(--ease-incoming);
     top: 78.5%;
-    gap: 24px;
-  }
-  .focus-actions button {
-    border-radius: var(--pill-radius);
-    height: 50px;
-    width: 50px;
-    display: grid;
-    place-items: center;
-    box-shadow: inset 0 0 0 1px var(--muted-foreground);
-    color: var(--muted-foreground);
-  }
-  .focus-actions .focus-start,
-  .focus-body > div.text-center button:first-child {
-    border-radius: var(--pill-radius);
-    height: 48px;
-    width: 166px;
-    background: var(--primary);
-    color: var(--primary-foreground);
-    box-shadow: none;
-  }
-  .focus-screen[data-active='true'] .focus-start {
-    width: 66px;
-    height: 66px;
-    border-radius: var(--pill-radius);
+    gap: 14px;
   }
   .focus-actions button:disabled {
     opacity: 0.45;
@@ -970,57 +908,6 @@
   .preset-grid button[aria-pressed='true'] {
     background: var(--primary);
     color: var(--primary-foreground);
-  }
-  .wheel-track {
-    position: relative;
-    min-width: 0;
-    flex: 1;
-  }
-  .wheel-track::before {
-    content: '';
-    position: absolute;
-    inset: calc(100% / 3) 0;
-    background: color-mix(in srgb, var(--primary) 9%, transparent);
-    border-radius: var(--control-radius);
-    pointer-events: none;
-  }
-  .number-wheel {
-    height: calc(3 * var(--step));
-    padding-block: var(--step);
-    overscroll-behavior: none;
-    overflow-x: hidden;
-    overflow-y: auto;
-    scroll-snap-type: y mandatory;
-    touch-action: pan-y;
-    user-select: none;
-    cursor: pointer;
-    contain: layout paint;
-    mask-image: linear-gradient(transparent, #000 31% 69%, transparent);
-    font-variant-numeric: tabular-nums;
-  }
-  .number-wheel > div {
-    line-height: var(--step);
-    height: var(--step);
-    scroll-snap-align: center;
-    font-size: 28px;
-    text-align: center;
-    opacity: 0.57;
-    transform: scale(0.88);
-    transition:
-      opacity 100ms,
-      transform 140ms var(--ease-incoming);
-  }
-  .number-wheel [data-center] {
-    opacity: 1;
-    transform: scale(1.04);
-    font-weight: 600;
-    color: var(--primary);
-  }
-  .time-wheels {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    font-size: 24px;
   }
   .focus-report .grid-cols-2 p {
     color: var(--primary);
@@ -1118,7 +1005,6 @@
     background: none;
   }
   .phone-settings .prefs .pill,
-  .phone-settings .pref-row select,
   .phone-settings [role='combobox'] {
     border: 0;
   }
@@ -1514,33 +1400,17 @@
   :is(.phone-group, .schedule-options) > button {
     border-radius: 0;
   }
-  :is(
-    .pill,
-    button.rounded-xl,
-    button.rounded-lg,
-    button.rounded-md,
-    button.rounded-2xl,
-    input:not([type='checkbox'], [type='radio'], [type='range']),
-    select,
-    textarea
-  ) {
-    border-radius: var(--control-radius);
-  }
-  :is(.card-stack, .matrix-box, .habit-card)
-    :is(.pill, button.rounded-xl, button.rounded-lg, input, select) {
-    border-radius: var(--inner-radius);
-  }
   :is(.drawer-body, .drawer-mask)[data-open='false'] {
     transition-duration: 190ms;
     transition-timing-function: var(--ease-outgoing);
   }
-  :is(button, summary, [role='button'], [role='menuitem'], [role='option']) {
+  :is(button, [role='button'], [role='menuitem'], [role='option']) {
     -webkit-touch-callout: none;
     user-select: none;
     transition-duration: 140ms;
     transition-timing-function: var(--ease-incoming);
   }
-  :is(button, summary, [role='button'], [role='menuitem'], [role='option']):active:not(:disabled) {
+  :is(button, [role='button'], [role='menuitem'], [role='option']):active:not(:disabled) {
     opacity: 0.76;
     transition-duration: 0ms;
   }
@@ -1571,8 +1441,6 @@
     .phone-modal .inline-flex:is(button),
     .phone-modal .flex-wrap button,
     .phone-date > .flex button,
-    .phone-modal summary,
-    .habit-card summary,
     .card-stack button[aria-label],
     .habit-card button[aria-label],
     .phone-settings [role='combobox'],

@@ -1,13 +1,7 @@
+import { Choice } from '@/components/ui/fields'
 import { DateField } from '@/components/ui/DateField'
 import { useDeviceAppearance } from '@/lib/android'
 import { Check, ChevronRight, RotateCcw } from 'lucide-react'
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select'
 import { SUPPORTED_LANGUAGES } from '@/i18n'
 import { configure } from '@/stores/mobile'
 import { Switches } from './MobileSettings'
@@ -59,18 +53,17 @@ export function GeneralSettings({ section }: { section?: 'dates' | 'general' } =
           <h3>{m('dates')}</h3>
           <Switches items={[['weekNo', m('weekNo')]]} />
           {calendars.length > 0 && (
-            <label className="pref-row">
-              {m('secondary')}
-              <select
-                value={cloud.mobile.secondary ?? ''}
-                onChange={(e) =>
-                  configure({
-                    secondary: (e.target.value || undefined) as typeof cloud.mobile.secondary,
-                  })
-                }
-              >
-                <option value="">{t.common.none}</option>
-                {[
+            <Choice
+              label={m('secondary')}
+              value={cloud.mobile.secondary ?? ''}
+              onChange={(next) =>
+                configure({
+                  secondary: (next || undefined) as typeof cloud.mobile.secondary,
+                })
+              }
+              options={[
+                ['', t.common.none],
+                ...[
                   'chinese',
                   'hebrew',
                   'islamic',
@@ -82,13 +75,9 @@ export function GeneralSettings({ section }: { section?: 'dates' | 'general' } =
                   'japanese',
                 ]
                   .filter((id) => calendars.includes(id))
-                  .map((id) => (
-                    <option key={id} value={id}>
-                      {names?.of(id) ?? id}
-                    </option>
-                  ))}
-              </select>
-            </label>
+                  .map((id) => [id, names?.of(id) ?? id] as const),
+              ]}
+            />
           )}
           <label className="pref-row">
             {m('allDay')}
@@ -104,18 +93,17 @@ export function GeneralSettings({ section }: { section?: 'dates' | 'general' } =
               {t.common.clear}
             </button>
           </label>
-          <label className="pref-row">
-            {m('zone')}
-            <select
-              value={cloud.mobile.zone ?? ''}
-              onChange={(e) => configure({ zone: e.target.value || undefined })}
-            >
-              <option value="">{Intl.DateTimeFormat().resolvedOptions().timeZone}</option>
-              {['UTC', ...(Intl.supportedValuesOf?.('timeZone') ?? [])].map((zone) => (
-                <option key={zone}>{zone}</option>
-              ))}
-            </select>
-          </label>
+          <Choice
+            label={m('zone')}
+            value={cloud.mobile.zone ?? ''}
+            onChange={(next) => configure({ zone: next || undefined })}
+            options={[
+              ['', Intl.DateTimeFormat().resolvedOptions().timeZone],
+              ...['UTC', ...(Intl.supportedValuesOf?.('timeZone') ?? [])].map(
+                (zone) => [zone, zone] as const
+              ),
+            ]}
+          />
         </div>
       )}
       {section === 'general' && secure && (
@@ -164,97 +152,70 @@ export function GeneralSettings({ section }: { section?: 'dates' | 'general' } =
       )}
 
       {/* Date, Time, Week Start, Startup Screen */}
-      <div className="grid gap-4 rounded-2xl border border-border bg-card/60 p-4 sm:grid-cols-2">
+      <div className="grid gap-2 rounded-2xl bg-card/60 p-4">
         {section !== 'general' && (
           <>
             <div className="space-y-1.5">
-              <span className="text-xs font-medium text-foreground">
-                {t.settings.general.timeFormat}
-              </span>
-              <Select
+              <Choice
+                label={t.settings.general.timeFormat}
                 value={cloud.timeFormat}
-                onValueChange={(v) => updateCloud({ timeFormat: v as TimeFormat })}
-              >
-                <SelectTrigger className="h-9 text-xs">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="system">{t.settings.appearance.themeSystem}</SelectItem>
-                  <SelectItem value="24h">{t.settings.general.time24h}</SelectItem>
-                  <SelectItem value="12h">{t.settings.general.time12h}</SelectItem>
-                </SelectContent>
-              </Select>
+                onChange={(v) => updateCloud({ timeFormat: v as TimeFormat })}
+                options={[
+                  ['system', t.settings.appearance.themeSystem],
+                  ['24h', t.settings.general.time24h],
+                  ['12h', t.settings.general.time12h],
+                ]}
+              />
             </div>
 
             <div className="space-y-1.5">
-              <span className="text-xs font-medium text-foreground">
-                {t.settings.general.dateFormat}
-              </span>
-              <Select
+              <Choice
+                label={t.settings.general.dateFormat}
                 value={cloud.dateFormat}
-                onValueChange={(v) => updateCloud({ dateFormat: v as DateFormat })}
-              >
-                <SelectTrigger className="h-9 text-xs">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="DD.MM.YYYY">DD.MM.YYYY (31.12.2026)</SelectItem>
-                  <SelectItem value="MM/DD/YYYY">MM/DD/YYYY (12/31/2026)</SelectItem>
-                  <SelectItem value="YYYY-MM-DD">YYYY-MM-DD (2026-12-31)</SelectItem>
-                </SelectContent>
-              </Select>
+                onChange={(v) => updateCloud({ dateFormat: v as DateFormat })}
+                options={[
+                  ['DD.MM.YYYY', 'DD.MM.YYYY (31.12.2026)'],
+                  ['MM/DD/YYYY', 'MM/DD/YYYY (12/31/2026)'],
+                  ['YYYY-MM-DD', 'YYYY-MM-DD (2026-12-31)'],
+                ]}
+              />
             </div>
 
             <div className="space-y-1.5">
-              <span className="text-xs font-medium text-foreground">
-                {t.settings.general.weekStart}
-              </span>
-              <Select
+              <Choice
+                label={t.settings.general.weekStart}
                 value={cloud.weekStart}
-                onValueChange={(v) => updateCloud({ weekStart: v as WeekStart })}
-              >
-                <SelectTrigger className="h-9 text-xs">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {[
-                    'monday',
-                    'tuesday',
-                    'wednesday',
-                    'thursday',
-                    'friday',
-                    'saturday',
-                    'sunday',
-                  ].map((d, i) => (
-                    <SelectItem key={d} value={d}>
-                      {new Date(2026, 0, 5 + i).toLocaleDateString(locale, { weekday: 'long' })}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
+                onChange={(v) => updateCloud({ weekStart: v as WeekStart })}
+                options={[
+                  'monday',
+                  'tuesday',
+                  'wednesday',
+                  'thursday',
+                  'friday',
+                  'saturday',
+                  'sunday',
+                ].map((d, i) => [
+                  d,
+                  new Date(2026, 0, 5 + i).toLocaleDateString(locale, { weekday: 'long' }),
+                ])}
+              />
             </div>
           </>
         )}
         {section !== 'dates' && (
           <div className="space-y-1.5">
-            <span className="text-xs font-medium text-foreground">
-              {t.settings.general.startupView}
-            </span>
-            <Select
+            <Choice
+              label={t.settings.general.startupView}
               value={cloud.startupView}
-              onValueChange={(v) => updateCloud({ startupView: v as StartupView })}
-            >
-              <SelectTrigger className="h-9 text-xs">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="today">{t.settings.general.startupToday}</SelectItem>
-                <SelectItem value="inbox">{t.settings.general.startupInbox}</SelectItem>
-                <SelectItem value="calendar">{t.settings.general.startupCalendar}</SelectItem>
-                <SelectItem value="kanban">{t.settings.general.startupKanban}</SelectItem>
-                <SelectItem value="habits">{t.settings.general.startupHabits}</SelectItem>
-              </SelectContent>
-            </Select>
+              onChange={(v) => updateCloud({ startupView: v as StartupView })}
+              options={[
+                ['today', t.settings.general.startupToday],
+                ['inbox', t.settings.general.startupInbox],
+                ['calendar', t.settings.general.startupCalendar],
+                ['kanban', t.settings.general.startupKanban],
+                ['habits', t.settings.general.startupHabits],
+              ]}
+            />
           </div>
         )}
       </div>
@@ -266,68 +227,38 @@ export function GeneralSettings({ section }: { section?: 'dates' | 'general' } =
               {t.settings.general.newTaskDefaultsTitle}
             </h3>
 
-            <div className="grid gap-3 sm:grid-cols-3">
+            <div className="grid gap-2">
               <div className="space-y-1.5">
-                <span className="text-xs font-medium text-foreground">
-                  {t.settings.general.defaultProject}
-                </span>
-                <Select
+                <Choice
+                  label={t.settings.general.defaultProject}
                   value={cloud.defaultProjectId ?? '__inbox__'}
-                  onValueChange={(v) =>
-                    updateCloud({ defaultProjectId: v === '__inbox__' ? null : v })
-                  }
-                >
-                  <SelectTrigger className="h-9 text-xs">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="__inbox__">{t.nav.inbox}</SelectItem>
-                    {projects.map((p) => (
-                      <SelectItem key={p.id} value={p.id}>
-                        {p.name}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
+                  onChange={(v) => updateCloud({ defaultProjectId: v === '__inbox__' ? null : v })}
+                  options={[
+                    ['__inbox__', t.nav.inbox],
+                    ...projects.map((p) => [p.id, p.name] as const),
+                  ]}
+                />
               </div>
 
               <div className="space-y-1.5">
-                <span className="text-xs font-medium text-foreground">
-                  {t.settings.general.defaultPriority}
-                </span>
-                <Select
+                <Choice
+                  label={t.settings.general.defaultPriority}
                   value={String(cloud.defaultPriority)}
-                  onValueChange={(v) => updateCloud({ defaultPriority: Number(v) as Priority })}
-                >
-                  <SelectTrigger className="h-9 text-xs">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {([0, 1, 2, 3] as const).map((p) => (
-                      <SelectItem key={p} value={String(p)}>
-                        {getPriorityLabel(p, t)}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
+                  onChange={(v) => updateCloud({ defaultPriority: Number(v) as Priority })}
+                  options={([0, 1, 2, 3] as const).map((p) => [p, getPriorityLabel(p, t)])}
+                />
               </div>
 
               <div className="space-y-1.5">
-                <span className="text-xs font-medium text-foreground">
-                  {t.settings.general.defaultDueDate}
-                </span>
-                <Select
+                <Choice
+                  label={t.settings.general.defaultDueDate}
                   value={cloud.defaultDueDate}
-                  onValueChange={(v) => updateCloud({ defaultDueDate: v as DefaultDueDateOption })}
-                >
-                  <SelectTrigger className="h-9 text-xs">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="none">{t.settings.general.dueDateNone}</SelectItem>
-                    <SelectItem value="today">{t.settings.general.dueDateToday}</SelectItem>
-                  </SelectContent>
-                </Select>
+                  onChange={(v) => updateCloud({ defaultDueDate: v as DefaultDueDateOption })}
+                  options={[
+                    ['none', t.settings.general.dueDateNone],
+                    ['today', t.settings.general.dueDateToday],
+                  ]}
+                />
               </div>
             </div>
 

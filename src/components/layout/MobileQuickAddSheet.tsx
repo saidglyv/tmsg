@@ -1,3 +1,4 @@
+import { ToggleSwitch } from '@/components/ui/fields'
 import { DateField } from '@/components/ui/DateField'
 import { DateGrid } from '@/components/ui/DateField'
 import { ResponsiveModal } from '@/components/ui/responsive-modal'
@@ -556,10 +557,9 @@ function Composer({ close }: { close: () => void }) {
           ).map(([key, label]) => (
             <label key={key} className="pref-row">
               {label}
-              <input
-                type="checkbox"
+              <ToggleSwitch
                 checked={cloud.mobile[key]}
-                onChange={(e) => configure({ [key]: e.target.checked })}
+                onChange={(checked) => configure({ [key]: checked })}
               />
             </label>
           ))}

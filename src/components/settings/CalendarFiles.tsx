@@ -1,3 +1,4 @@
+import { Disclosure } from '@/components/ui/fields'
 import { useConfirmation } from '@/lib/confirmation'
 import { RefreshCw, Trash2 } from 'lucide-react'
 import { calendarHosts, refreshCalendar, unsubscribe, useFeeds } from '@/lib/calendar-feeds'
@@ -98,14 +99,13 @@ export function CalendarFiles() {
       <p className="text-xs text-muted-foreground">
         {m('localFile')} · {m('feedHelp')}
       </p>
-      <details>
-        <summary className="text-xs">HTTPS · ICS</summary>
+      <Disclosure title={<>HTTPS · ICS</>}>
         {calendarHosts.map((host) => (
           <p className="text-xs" key={host}>
             {host}
           </p>
         ))}
-      </details>
+      </Disclosure>
       <form
         onSubmit={(e) => {
           e.preventDefault()

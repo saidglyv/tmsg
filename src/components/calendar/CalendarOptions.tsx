@@ -1,3 +1,4 @@
+import { Choice, ToggleSwitch } from '@/components/ui/fields'
 import { useState } from 'react'
 import { Settings2 } from 'lucide-react'
 import {
@@ -13,13 +14,23 @@ import { useTranslation } from '@/i18n/useTranslation'
 import { configure, useMobile } from '@/stores/mobile'
 import { triggerFileDownload } from '@/lib/backup-utils'
 import type { Task } from '@/types'
-export function CalendarOptions({ tasks, first, last }: { tasks: Task[]; first: string; last: string }) {
+export function CalendarOptions({
+  tasks,
+  first,
+  last,
+}: {
+  tasks: Task[]
+  first: string
+  last: string
+}) {
   const { t, m } = useTranslation()
   const p = useMobile()
   const [ids, pick] = useState<string[]>([])
   const rows = tasks
     .filter((x) => x.due_date && x.due_date >= first && x.due_date <= last)
-    .sort((a, b) => (a.due_date! + (a.due_time ?? '')).localeCompare(b.due_date! + (b.due_time ?? '')))
+    .sort((a, b) =>
+      (a.due_date! + (a.due_time ?? '')).localeCompare(b.due_date! + (b.due_time ?? ''))
+    )
   const chosen = rows.filter((x) => ids.includes(x.id))
   return (
     <Dialog onOpenChange={() => pick([])}>
@@ -42,32 +53,27 @@ export function CalendarOptions({ tasks, first, last }: { tasks: Task[]; first: 
             ['showDone', t.nav.completed],
           ]}
         />
-        <label className="pref-row">
-          {t.projects.colorLabel}
-          <select
-            value={p.calendarColors}
-            onChange={(e) => configure({ calendarColors: e.target.value as typeof p.calendarColors })}
-          >
-            <option value="project">{t.tasks.project}</option>
-            <option value="priority">{t.tasks.changePriority}</option>
-            <option value="accent">{t.settings.appearance.accentColor}</option>
-          </select>
-        </label>
-        <label className="pref-row">
-          + {m('zone')}
-          <select
-            className="max-w-44"
-            value={p.calendarZone ?? ''}
-            onChange={(e) => configure({ calendarZone: e.target.value || undefined })}
-          >
-            <option value="">{t.common.none}</option>
-            {['UTC', ...(Intl.supportedValuesOf?.('timeZone') ?? [])].map((zone) => (
-              <option key={zone} value={zone}>
-                {zone}
-              </option>
-            ))}
-          </select>
-        </label>
+        <Choice
+          label={t.projects.colorLabel}
+          value={p.calendarColors}
+          onChange={(next) => configure({ calendarColors: next as typeof p.calendarColors })}
+          options={[
+            ['project', t.tasks.project],
+            ['priority', t.tasks.changePriority],
+            ['accent', t.settings.appearance.accentColor],
+          ]}
+        />
+        <Choice
+          label={m('zone')}
+          value={p.calendarZone ?? ''}
+          onChange={(next) => configure({ calendarZone: next || undefined })}
+          options={[
+            ['', t.common.none],
+            ...['UTC', ...(Intl.supportedValuesOf?.('timeZone') ?? [])].map(
+              (zone) => [zone, zone] as const
+            ),
+          ]}
+        />
         {!!rows.length && (
           <>
             <div className="pref-row">
@@ -103,11 +109,10 @@ export function CalendarOptions({ tasks, first, last }: { tasks: Task[]; first: 
             <div>
               {rows.map((row) => (
                 <label key={row.id} className="pref-row">
-                  <input
-                    type="checkbox"
+                  <ToggleSwitch
                     checked={ids.includes(row.id)}
-                    onChange={(e) =>
-                      pick(e.target.checked ? [...ids, row.id] : ids.filter((x) => x !== row.id))
+                    onChange={(checked) =>
+                      pick(checked ? [...ids, row.id] : ids.filter((x) => x !== row.id))
                     }
                   />
                   <span className="min-w-0 flex-1 truncate">{row.title}</span>

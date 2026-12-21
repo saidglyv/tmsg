@@ -1,3 +1,4 @@
+import { Choice, Disclosure } from '@/components/ui/fields'
 import { DateField } from '@/components/ui/DateField'
 import { clearFeedChanges, useFeeds } from '@/lib/calendar-feeds'
 import { readAgenda, useDeviceAgenda, disableAgenda } from '@/lib/device-agenda'
@@ -13,13 +14,6 @@ import { ensureNotificationPermission } from '@/lib/notifications'
 import { useState, useEffect, useMemo } from 'react'
 import { Bell } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select'
 import { useTranslation } from '@/i18n/useTranslation'
 import { sendTestNotification } from '@/lib/notifications'
 import { useSettingsStore } from '@/stores/useSettingsStore'
@@ -128,10 +122,14 @@ function UpcomingReminders() {
   const { t } = useTranslation()
   return (
     <section className="card-stack prefs">
-      <details open={!!changes.length}>
-        <summary>
-          {m('feeds')} · {changes.length}
-        </summary>
+      <Disclosure
+        defaultOpen={!!changes.length}
+        title={
+          <>
+            {m('feeds')} · {changes.length}
+          </>
+        }
+      >
         {changes.length ? (
           <>
             <button className="pill" onClick={clearFeedChanges}>
@@ -153,7 +151,7 @@ function UpcomingReminders() {
         ) : (
           <p className="py-2 text-xs text-muted-foreground">{m('empty')}</p>
         )}
-      </details>
+      </Disclosure>
       <div className="flex items-center gap-2 font-semibold">
         <Bell size={16} className="text-primary" />
         {m('reminders')} · {rows.length}
@@ -256,40 +254,29 @@ export function NotificationsSettings() {
             />
           </label>
         )}
-        <label className="pref-row">
-          P1 · {m('sound')}
-          <select
-            value={p.alarmHigh ?? ''}
-            onChange={(e) => {
-              configure({ alarmHigh: e.target.value === '' ? undefined : +e.target.value })
-              playTone(e.target.value === '' ? p.alarm : +e.target.value)
-            }}
-          >
-            <option value="">—</option>
-            {[0, 1, 2, 3, 4].map((n) => (
-              <option key={n} value={n}>
-                {n ? '♪ ' + n : t.common.none}
-              </option>
-            ))}
-          </select>
-        </label>
+        <Choice
+          label={'P1 · ' + m('sound')}
+          value={p.alarmHigh ?? ''}
+          onChange={(next) => {
+            configure({ alarmHigh: next === '' ? undefined : +next })
+            playTone(next === '' ? p.alarm : +next)
+          }}
+          options={[
+            ['', '—'],
+            ...[0, 1, 2, 3, 4].map((n) => [n, n ? '♪ ' + n : t.common.none] as const),
+          ]}
+        />
         {(['tone', 'alarm'] as const).map((k) => (
-          <label className="pref-row" key={k}>
-            {m(k === 'alarm' ? 'sound' : 'tone')}
-            <select
-              value={cloud.mobile[k]}
-              onChange={(e) => {
-                configure({ [k]: +e.target.value })
-                playTone(+e.target.value)
-              }}
-            >
-              {[0, 1, 2, 3, 4].map((n) => (
-                <option key={n} value={n}>
-                  {n ? '♪ ' + n : t.common.none}
-                </option>
-              ))}
-            </select>
-          </label>
+          <Choice
+            key={k}
+            label={m(k === 'alarm' ? 'sound' : 'tone')}
+            value={cloud.mobile[k]}
+            onChange={(next) => {
+              configure({ [k]: +next })
+              playTone(+next)
+            }}
+            options={[...[0, 1, 2, 3, 4].map((n) => [n, n ? '♪ ' + n : t.common.none] as const)]}
+          />
         ))}
       </div>
       <div className="space-y-3 rounded-2xl border border-border bg-card/60 p-4">
@@ -310,29 +297,21 @@ export function NotificationsSettings() {
         </div>
 
         <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border/60 pt-3">
-          <span className="text-xs font-medium text-foreground">
-            {t.settings.notificationsTab.defaultReminder}
-          </span>
-          <div className="w-48">
-            <Select
-              value={String(cloud.defaultReminderOffsetMin)}
-              onValueChange={(v) =>
-                updateCloud({
-                  defaultReminderOffsetMin: Number(v) as ReminderOffsetMin,
-                })
-              }
-            >
-              <SelectTrigger className="h-8 text-xs">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="0">{t.settings.notificationsTab.remAtTime}</SelectItem>
-                <SelectItem value="5">{t.settings.notificationsTab.rem5m}</SelectItem>
-                <SelectItem value="15">{t.settings.notificationsTab.rem15m}</SelectItem>
-                <SelectItem value="30">{t.settings.notificationsTab.rem30m}</SelectItem>
-              </SelectContent>
-            </Select>
-          </div>
+          <Choice
+            label={t.settings.notificationsTab.defaultReminder}
+            value={String(cloud.defaultReminderOffsetMin)}
+            onChange={(v) =>
+              updateCloud({
+                defaultReminderOffsetMin: Number(v) as ReminderOffsetMin,
+              })
+            }
+            options={[
+              ['0', t.settings.notificationsTab.remAtTime],
+              ['5', t.settings.notificationsTab.rem5m],
+              ['15', t.settings.notificationsTab.rem15m],
+              ['30', t.settings.notificationsTab.rem30m],
+            ]}
+          />
         </div>
 
         <div className="space-y-2.5 border-t border-border/60 pt-3">

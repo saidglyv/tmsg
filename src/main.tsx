@@ -7,6 +7,7 @@ import { App } from '@/App'
 import '@/index.css'
 import '@/mobile.css'
 import '@/phone.css'
+import '@/controls.css'
 
 const rootElement = document.getElementById('root')
 if (!rootElement) {

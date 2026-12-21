@@ -15,26 +15,22 @@
   font-size: 0.8rem;
   color: var(--muted-foreground);
 }
-.prefs :is(select, input:not([type='checkbox'], [type='radio'], [type='range']), textarea),
+.prefs :is(input:not([type='range'], [type='file'], [type='hidden']), textarea),
 .pill {
   min-width: 0;
   max-width: 100%;
-  border: 1px solid var(--border);
+  border: none;
   background: var(--card);
   padding: 0.55rem 0.75rem;
   border-radius: var(--control-radius);
   color: var(--foreground);
   font-size: 0.825rem;
 }
-.prefs :is(input, select):focus {
+.prefs :is(input):focus {
   outline: 2px solid var(--primary);
   outline-offset: 1px;
 }
-.prefs summary {
-  cursor: pointer;
-  padding: 0.75rem 0;
-  font-weight: 550;
-}
+
 .prefs button:disabled {
   opacity: 0.35;
 }
@@ -54,7 +50,7 @@
   border-bottom: 1px solid color-mix(in srgb, var(--border) 60%, transparent);
   overflow-wrap: anywhere;
 }
-.pref-row :is(input, select) {
+.pref-row :is(input) {
   max-width: 60%;
 }
 .pref-row button:not([role='switch']) {

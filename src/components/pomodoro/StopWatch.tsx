@@ -1,3 +1,4 @@
+import { Pause, Play, RotateCcw, Check } from 'lucide-react'
 import { useState, useEffect } from 'react'
 import { useFocusStore } from '@/stores/useFocusStore'
 import { useTaskStore } from '@/stores/useTaskStore'
@@ -43,10 +44,10 @@ export function StopWatch() {
   return (
     <div className="py-5 text-center">
       <p className="my-6 text-4xl font-semibold tabular-nums">{clock}</p>
-      <div className="flex flex-wrap justify-center gap-2">
+      <div className="watch-actions">
         <button
           disabled={!!start && strict}
-          className="pill"
+          className="focus-start"
           onClick={() => {
             const time = Date.now()
             tick(time)
@@ -56,17 +57,24 @@ export function StopWatch() {
             })
           }}
         >
+          {start ? <Pause size={17} fill="currentColor" /> : <Play size={17} fill="currentColor" />}
           {start ? t.pomodoro.pause : t.pomodoro.start}
         </button>
-        <button className="pill" disabled={ms < 1000} onClick={stop}>
-          {t.common.save}
+        <button
+          aria-label={t.common.save}
+          title={t.common.save}
+          disabled={ms < 1000}
+          onClick={stop}
+        >
+          <Check size={21} />
         </button>
         <button
-          className="pill"
-          disabled={!!start && strict}
+          aria-label={t.common.reset}
+          title={t.common.reset}
+          disabled={(!start && !elapsed) || (!!start && strict)}
           onClick={() => useFocusStore.setState({ watchStart: null, watchElapsed: 0 })}
         >
-          {t.common.reset}
+          <RotateCcw size={19} />
         </button>
       </div>
     </div>

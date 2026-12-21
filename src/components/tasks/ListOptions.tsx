@@ -1,3 +1,4 @@
+import { Choice, Disclosure } from '@/components/ui/fields'
 import { useConfirmation } from '@/lib/confirmation'
 import { useState } from 'react'
 import { ChevronUp, ChevronDown, Trash2 } from 'lucide-react'
@@ -56,23 +57,24 @@ export function ListOptions({
         >
           {t.nav.completed}
         </button>
-        <select
-          aria-label={m('backdrop')}
+        <Choice
+          compact
+          label={m('backdrop')}
           value={view.scene ?? ''}
-          onChange={(e) => update({ scene: (e.target.value || undefined) as ListPrefs['scene'] })}
-        >
-          <option value="">{m('backdrop')}</option>
-          {(['plain', 'city', 'spring', 'autumn'] as const).map((s) => (
-            <option key={s} value={s}>
-              {m(s)}
-            </option>
-          ))}
-        </select>
+          onChange={(next) => update({ scene: (next || undefined) as ListPrefs['scene'] })}
+          options={[
+            ['', m('backdrop')],
+            ...(['plain', 'city', 'spring', 'autumn'] as const).map((k) => [k, m(k)] as const),
+          ]}
+        />
       </div>
-      <details>
-        <summary>
-          {m('section')} · {sections.length}
-        </summary>
+      <Disclosure
+        title={
+          <>
+            {m('section')} · {sections.length}
+          </>
+        }
+      >
         <form
           className="pref-row"
           onSubmit={(e) => {
@@ -142,23 +144,19 @@ export function ListOptions({
         ))}
         {!!sections.length &&
           tasks.map((task) => (
-            <label key={task.id} className="pref-row">
+            <div key={task.id} className="pref-row">
               <span className="min-w-0 flex-1 truncate">{task.title}</span>
-              <select
+              <Choice
+                compact
+                label={task.title}
                 className="max-w-[50%]"
                 value={sections.find((x) => x.items.includes(task.id))?.id ?? ''}
-                onChange={(e) => assign(task.id, e.target.value)}
-              >
-                <option value="">{t.common.none}</option>
-                {sections.map((s) => (
-                  <option value={s.id} key={s.id}>
-                    {s.title}
-                  </option>
-                ))}
-              </select>
-            </label>
+                onChange={(next) => assign(task.id, next)}
+                options={[['', t.common.none], ...sections.map((s) => [s.id, s.title] as const)]}
+              />
+            </div>
           ))}
-      </details>
+      </Disclosure>
     </div>
   )
 }

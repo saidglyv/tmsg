@@ -1,3 +1,5 @@
+import { Choice } from '@/components/ui/fields'
+import { ToggleSwitch } from '@/components/ui/fields'
 import { useConfirmation } from '@/lib/confirmation'
 import { createFileBackup, restoreFileBackup } from '@/lib/attachment-backup'
 import { getTodayISO } from '@/lib/date-utils'
@@ -6,13 +8,6 @@ import { CalendarFiles } from './CalendarFiles'
 import { useRef, useState } from 'react'
 import { Download, Upload } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select'
 import { useTranslation } from '@/i18n/useTranslation'
 import {
   exportFullJsonBackup,
@@ -89,11 +84,7 @@ export function DataSettings() {
         </div>
 
         <label className="flex items-center gap-2 text-xs">
-          <input
-            type="checkbox"
-            checked={withFiles}
-            onChange={(e) => includeFiles(e.target.checked)}
-          />
+          <ToggleSwitch checked={withFiles} onChange={(checked) => includeFiles(checked)} />
           JSON + {m('attachment')} · {m('localFile')}
         </label>
         <div className="flex flex-wrap gap-2">
@@ -135,18 +126,16 @@ export function DataSettings() {
             {t.settings.dataTab.importJsonTitle}
           </span>
           <div className="flex flex-wrap items-center gap-2">
-            <Select
+            <Choice
+              compact
+              label={t.settings.dataTab.importJsonTitle}
               value={importMode}
-              onValueChange={(v) => setImportMode(v as 'merge' | 'replace')}
-            >
-              <SelectTrigger className="h-8 w-52 text-xs">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="merge">{t.settings.dataTab.importModeMerge}</SelectItem>
-                <SelectItem value="replace">{t.settings.dataTab.importModeReplace}</SelectItem>
-              </SelectContent>
-            </Select>
+              onChange={(v) => setImportMode(v as 'merge' | 'replace')}
+              options={[
+                ['merge', t.settings.dataTab.importModeMerge],
+                ['replace', t.settings.dataTab.importModeReplace],
+              ]}
+            />
 
             <input
               ref={fileInputRef}

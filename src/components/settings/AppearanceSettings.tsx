@@ -1,3 +1,4 @@
+import { Choice } from '@/components/ui/fields'
 import { useIsMobileViewport } from '../ui/responsive-modal'
 import { FontPicker } from './FontPicker'
 import { Backdrop } from './Backdrop'
@@ -6,13 +7,6 @@ import { useState } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import { Check } from 'lucide-react'
 import { Input } from '@/components/ui/input'
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select'
 import { Switches } from './MobileSettings'
 import { configure } from '@/stores/mobile'
 import { useTranslation } from '@/i18n/useTranslation'
@@ -205,15 +199,7 @@ export function AppearanceSettings() {
                     <span className="text-xs text-muted-foreground">
                       {t.settings.appearance.customHex}:
                     </span>
-                    <input
-                      type="color"
-                      value={accent}
-                      onChange={(e) => {
-                        setCustomHexDraft(null)
-                        chooseColor(e.target.value)
-                      }}
-                      className="h-8 w-8 cursor-pointer rounded border border-border bg-transparent p-0.5"
-                    />
+                    <span className="size-7 shrink-0 rounded-full" style={{ background: accent }} />
                     <Input
                       value={customHexInput}
                       onChange={(e) => {
@@ -237,30 +223,18 @@ export function AppearanceSettings() {
           )}
           {display && (
             <>
-              <div className="grid gap-4 rounded-2xl border border-border bg-card/60 p-4 sm:grid-cols-2">
+              <div className="grid gap-2 rounded-2xl bg-card/60 p-4">
                 <div className="space-y-1.5">
-                  <span className="text-xs font-medium text-foreground">
-                    {t.settings.appearance.density}
-                  </span>
-                  <Select
+                  <Choice
+                    label={t.settings.appearance.density}
                     value={cloud.density}
-                    onValueChange={(v) => updateCloud({ density: v as UiDensity })}
-                  >
-                    <SelectTrigger className="h-9 text-xs">
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="compact">
-                        {t.settings.appearance.densityCompact}
-                      </SelectItem>
-                      <SelectItem value="default">
-                        {t.settings.appearance.densityDefault}
-                      </SelectItem>
-                      <SelectItem value="comfortable">
-                        {t.settings.appearance.densityComfortable}
-                      </SelectItem>
-                    </SelectContent>
-                  </Select>
+                    onChange={(v) => updateCloud({ density: v as UiDensity })}
+                    options={[
+                      ['compact', t.settings.appearance.densityCompact],
+                      ['default', t.settings.appearance.densityDefault],
+                      ['comfortable', t.settings.appearance.densityComfortable],
+                    ]}
+                  />
                 </div>
 
                 <div className="space-y-1.5">
@@ -308,24 +282,16 @@ export function AppearanceSettings() {
                 <FontPicker />
                 {!phone && (
                   <div className="space-y-1.5">
-                    <span className="text-xs font-medium text-foreground">
-                      {t.settings.appearance.borderRadius}
-                    </span>
-                    <Select
+                    <Choice
+                      label={t.settings.appearance.borderRadius}
                       value={cloud.borderRadius}
-                      onValueChange={(v) => updateCloud({ borderRadius: v as BorderRadiusChoice })}
-                    >
-                      <SelectTrigger className="h-9 text-xs">
-                        <SelectValue />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="sharp">{t.settings.appearance.radiusSharp}</SelectItem>
-                        <SelectItem value="default">
-                          {t.settings.appearance.radiusDefault}
-                        </SelectItem>
-                        <SelectItem value="soft">{t.settings.appearance.radiusSoft}</SelectItem>
-                      </SelectContent>
-                    </Select>
+                      onChange={(v) => updateCloud({ borderRadius: v as BorderRadiusChoice })}
+                      options={[
+                        ['sharp', t.settings.appearance.radiusSharp],
+                        ['default', t.settings.appearance.radiusDefault],
+                        ['soft', t.settings.appearance.radiusSoft],
+                      ]}
+                    />
                   </div>
                 )}
                 <div className="flex items-center justify-between gap-4 border-t border-border/60 pt-3 sm:col-span-2">

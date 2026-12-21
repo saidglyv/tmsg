@@ -1,3 +1,4 @@
+import { Choice } from '@/components/ui/fields'
 import { useConfirmation } from '@/lib/confirmation'
 import { DateField } from '@/components/ui/DateField'
 import { ResponsiveModal, useIsMobileViewport } from '@/components/ui/responsive-modal'
@@ -603,22 +604,21 @@ export function TaskListPanel({ quickAddRef }: TaskListPanelProps) {
             {taskLayoutMode === 'list' && (
               <>
                 {[sort, group].map((key, i) => (
-                  <label key={i} className="min-w-0 flex-1">
+                  <div key={i} className="min-w-0 flex-1">
                     {m(i ? 'group' : 'sort')}
-                    <select
+                    <Choice
+                      compact
+                      label={m(i ? 'group' : 'sort')}
                       className="block w-full"
                       value={key}
-                      onChange={(e) => (i ? setGroup : setSort)(e.target.value)}
-                    >
-                      <option value={i ? 'none' : 'order'}>{t.common.none}</option>
-                      {i === 1 && <option value="section">{m('section')}</option>}
-                      {Object.entries(listKeys).map(([k, v]) => (
-                        <option key={k} value={k}>
-                          {v}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
+                      onChange={(next) => (i ? setGroup : setSort)(next)}
+                      options={[
+                        [i ? 'none' : 'order', t.common.none],
+                        ...(i === 1 ? [['section', m('section')] as const] : []),
+                        ...Object.entries(listKeys),
+                      ]}
+                    />
+                  </div>
                 ))}
               </>
             )}

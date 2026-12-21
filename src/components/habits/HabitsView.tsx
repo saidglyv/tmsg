@@ -1,3 +1,4 @@
+import { Choice, Disclosure } from '@/components/ui/fields'
 import { useSettingsStore } from '@/stores/useSettingsStore'
 import { useConfirmation } from '@/lib/confirmation'
 import { habitGroups, type HabitSeed } from './HabitDialog'
@@ -424,10 +425,14 @@ export function HabitsView() {
                         prefs.habits[sortedHabits[index - 1].id]?.section !== data.section) && (
                         <h3 className="mb-3 text-sm font-semibold text-primary">{data.section}</h3>
                       )}
-                    <details className="prefs">
-                      <summary>
-                        {m('journal')} · {m('days')}
-                      </summary>
+                    <Disclosure
+                      className="prefs"
+                      title={
+                        <>
+                          {m('journal')} · {m('days')}
+                        </>
+                      }
+                    >
                       <DayButtons
                         days={data.days ?? [0, 1, 2, 3, 4, 5, 6]}
                         change={(days) => change({ days: days.length ? days : undefined })}
@@ -441,22 +446,17 @@ export function HabitsView() {
                           onChange={(e) => chooseDay(e.target.value)}
                         />
                       </label>
-                      <label className="pref-row">
-                        {m('tone')}
-                        <select
-                          value={data.tone ?? prefs.tone}
-                          onChange={(e) => {
-                            change({ tone: +e.target.value })
-                            playTone(+e.target.value)
-                          }}
-                        >
-                          {[0, 1, 2, 3, 4].map((n) => (
-                            <option key={n} value={n}>
-                              {n ? '♪ ' + n : t.common.none}
-                            </option>
-                          ))}
-                        </select>
-                      </label>
+                      <Choice
+                        label={m('tone')}
+                        value={data.tone ?? prefs.tone}
+                        onChange={(next) => {
+                          change({ tone: +next })
+                          playTone(+next)
+                        }}
+                        options={[
+                          ...[0, 1, 2, 3, 4].map((n) => [n, n ? '♪ ' + n : t.common.none] as const),
+                        ]}
+                      />
                       <label className="pref-row">
                         {m('mood')} · {entry.mood}
                         <input
@@ -477,7 +477,7 @@ export function HabitsView() {
                       <button className="pill mb-3" onClick={() => change({ archived: !archive })}>
                         {archive ? m('restore') : m('archive')}
                       </button>
-                    </details>
+                    </Disclosure>
                     <div className="flex items-center justify-between gap-3">
                       <div className="flex min-w-0 items-center gap-3">
                         <div
